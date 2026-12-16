@@ -1,0 +1,272 @@
+@@ numbers-to-know
+::metrics op=Thao tác | real=Thời gian thật | human=Nếu L1 = 1 giây
+## 1
+::title Vì sao phải nhớ con số?
+::text
+Mọi phép ước lượng dựa trên vài sự thật vật lý: đọc memory mất bao lâu, đọc disk mất bao lâu, gửi một gói tin vòng quanh thế giới mất bao lâu.
+
+Bạn không cần giá trị chính xác. Bạn cần **bậc độ lớn**, vì khoảng cách giữa chúng cực lớn: mỗi hàng ở đây chậm hơn hàng trước khoảng 100 đến 1.000 lần.
+::key Memory tính bằng nano-giây, SSD bằng micro-giây, network và disk bằng mili-giây.
+## 2
+::title Memory rất nhanh
+::text
+CPU cache trả lời trong khoảng **1 nano-giây**, RAM khoảng **100 ns**. Đọc tuần tự 1 MB từ memory mất chừng 10 micro-giây.
+
+Đó là lý do các cache như Redis, giữ dữ liệu trong RAM, trả lời nhanh hơn một mili-giây rất nhiều.
+## 3
+::title Disk và network thì chậm
+::text
+Một lần đọc ngẫu nhiên trên SSD khoảng **100 µs**. Một round trip trong cùng datacenter khoảng **0,5 ms**. Một lần seek của ổ cứng quay đời cũ là **10 ms**. Một round trip từ Việt Nam sang Mỹ khoảng **150 ms**, bị giới hạn bởi tốc độ ánh sáng.
+
+Mỗi lần tải trang mà đi vài round trip xuyên đại dương là lỗi thiết kế, không phải chuyện tinh chỉnh.
+::key Bạn mua được CPU nhanh hơn. Bạn không mua được tốc độ ánh sáng nhanh hơn. Hãy đưa dữ liệu lại gần.
+## 4
+::title Kích thước và lũy thừa của 2
+::text
+Làm tròn mạnh tay: một ngày có 86.400 giây, cứ coi là **100.000**. Vậy một triệu request mỗi ngày là khoảng **10 request mỗi giây**.
+
+Hãy biết kích thước của các đối tượng phổ biến. Hai bảng này cùng bậc thang latency đủ cho hầu hết bài ước lượng khi phỏng vấn.
+::key **1 triệu request/ngày ≈ 12 req/s.** Hãy nhớ con số này; bạn sẽ dùng nó liên tục.
+::note1.title Kích thước
+::note1.text
+2^10 ≈ 1 nghìn    KB
+2^20 ≈ 1 triệu    MB
+2^30 ≈ 1 tỉ       GB
+2^40 ≈ 1 nghìn tỉ TB
+2^50              PB
+::note2.title Đối tượng điển hình
+::note2.text
+ký tự (UTF-8 ASCII)   1 B
+UUID / ID            16 B
+đoạn chữ cỡ tweet  ~300 B
+HTML một trang web ~100 KB
+ảnh (đã nén)          2 MB
+1 phút video HD     ~50 MB
+::note3.title Thời gian
+::note3.text
+1 ngày   = 86.400 s
+         ≈ 10^5 s
+1 tháng ≈ 2,5 triệu s
+1 năm   ≈ 30 triệu s
+## 5
+::title Lab: cảm nhận quy mô
+::text
+Phóng tất cả lên sao cho một lần đọc L1 cache mất một giây, khi đó các khác biệt trở nên trực quan. Chọn lần lượt từng thao tác.
+
+Hãy nhớ hình ảnh này mỗi khi có ai đề xuất "cứ gọi service kia" bên trong một vòng lặp.
+::lab.title Chọn một thao tác
+::lab.op Thao tác
+::lab.op.l1 Đọc L1 cache
+::lab.op.ram Đọc RAM
+::lab.op.ssd Đọc ngẫu nhiên SSD
+::lab.op.dc Network, cùng datacenter
+::lab.op.hdd Seek ổ cứng (HDD)
+::lab.op.ocean Round trip xuyên đại dương
+@@ napkin-traffic
+::metrics avg=QPS trung bình | peak=QPS đỉnh | servers=Số server cần
+## 1
+::title Bước 1: làm rõ
+::text
+Ước lượng là một quy trình: **làm rõ, giả định, tính toán, kiểm tra**. Trước tiên hãy hỏi các con số. Nếu người phỏng vấn không nói, hãy tự đề xuất.
+
+Ta ước lượng cho một ứng dụng mạng xã hội: **10 triệu người dùng hoạt động mỗi ngày (DAU)**.
+::key Nói to mọi giả định. Một giả định sai mà ai cũng thấy thì dễ sửa; giả định bị giấu đi sẽ làm hỏng cả câu trả lời.
+::note1.title Hỏi trước khi tính
+::note1.text
+Bao nhiêu người dùng hoạt động mỗi ngày?
+Mỗi người gửi bao nhiêu request?
+Đọc nhiều hay ghi nhiều?
+Đỉnh tải lúc nào, lớn cỡ nào?
+## 2
+::title Bước 2: giả định
+::text
+Đưa ra giả định đơn giản, tròn số. Mỗi người mở ứng dụng vài lần và gửi khoảng **20 request mỗi ngày**. Traffic đạt đỉnh buổi tối, khoảng **3 lần mức trung bình**.
+
+Một app server điển hình chạy API đơn giản xử lý được cỡ **1.000 request mỗi giây**.
+::note1.title Giả định
+::note1.text
+DAU                   10 triệu
+request mỗi người     20 / ngày
+traffic đỉnh          3× trung bình
+một server xử lý      1.000 req/s
+## 3
+::title Bước 3: tính QPS
+::text
+Số request mỗi ngày chia số giây mỗi ngày. Dùng **10^5** cho số giây: 200M ÷ 100K = **2.000 request mỗi giây** trung bình (đáp án chính xác là 2.315; đủ gần).
+
+Đỉnh mới là thứ bạn phải chịu được, nên nhân lên: khoảng **6.000–7.000 req/s**.
+::note1.title Tính toán
+::note1.text
+10M × 20 = 200M request/ngày
+200M ÷ 100.000 s ≈ 2.000 req/s trung bình
+× 3 lúc đỉnh     ≈ 6.000 req/s đỉnh
+## 4
+::title Bước 3: số server
+::text
+Chia QPS đỉnh cho khả năng của một server, rồi cộng thêm **dư địa**. Server chạy 100% thì chậm (nhớ chuyện hàng đợi), nên nhắm khoảng 70%.
+
+Thêm chút nữa để có thể mất một server hoặc cả một zone ngay lúc đỉnh.
+::note1.title Số server
+::note1.text
+7.000 ÷ 1.000 = 7 khi bận 100%
+chạy ở ~70% → 10 server
++ dự phòng khi hỏng → ~12
+## 5
+::title Lab: ước lượng ứng dụng của bạn
+::text
+Thử một startup nhỏ (100 nghìn người dùng) và một gã khổng lồ (500 triệu người dùng). Để ý ứng dụng nhỏ chỉ cần **hai server** (hai là chỉ để dự phòng), còn gã khổng lồ cần hàng trăm.
+
+Đổi cả công suất mỗi server: một endpoint nặng chỉ xử lý được 200 req/s sẽ làm kết quả thay đổi nhiều.
+::lab.title Máy tính traffic
+::lab.dau Người dùng hoạt động mỗi ngày
+::lab.rpu Request mỗi người mỗi ngày
+::lab.peak Đỉnh ÷ trung bình
+::lab.cap Một server xử lý
+## 6
+::title Bước 4: kiểm tra
+::text
+Soát lại kết quả. 12 server cho 10 triệu người dùng nghe có hợp lý không? Có. Nếu bạn ra 12.000 server, có lẽ bạn đã trượt một hệ số 1.000 ở đâu đó.
+
+So với các hệ thống đã biết và các quy tắc kinh nghiệm, và nói rõ kết quả nhạy nhất với giả định nào.
+::key Làm tròn, trình bày cách tính, nói rõ giả định, kiểm tra lại. Quy trình quan trọng hơn từng chữ số.
+::note1.title Quy tắc kinh nghiệm
+::note1.text
+đọc : ghi thường 10:1 đến 100:1
+đỉnh ≈ 2–3× trung bình (app giật nhiều hơn)
+80% traffic rơi vào 20% dữ liệu
+một máy: ~1K-10K req/s đơn giản
+@@ napkin-storage
+::metrics day=Dữ liệu mới / ngày | total=Tổng lưu trữ | in=Băng thông upload | out=Băng thông download
+## 1
+::title Văn bản thì nhỏ
+::text
+Bắt đầu từ hình dạng một bản ghi và cộng các trường lại. Một bài đăng ngắn cùng ID và thời gian khoảng **nửa kilobyte**.
+
+20 triệu bài mỗi ngày chỉ là **10 GB mỗi ngày**. Văn bản hiếm khi là thứ đẩy chi phí lưu trữ lên.
+::note1.title Một bài đăng
+::note1.text
+id 8B + user 8B + time 8B + text ~300B
+≈ 0,5 KB kể cả phần phụ
+10M người × 2 bài = 20M bài/ngày
+20M × 0,5 KB = 10 GB/ngày
+## 2
+::title Media thì khổng lồ
+::text
+Nếu cứ năm bài có một bài kèm ảnh 2 MB, đó là **8 TB mỗi ngày**: gấp 800 lần toàn bộ văn bản.
+
+Đây là lý do ảnh và video được đưa vào **object storage** giá rẻ, còn database chỉ giữ metadata và một URL.
+::key Tìm số hạng lớn nhất và ước lượng nó thật cẩn thận. Số hạng nhỏ có thể làm tròn bỏ đi.
+::note1.title Ảnh
+::note1.text
+20% bài có ảnh 2 MB
+20M × 0,2 × 2 MB = 8 TB/ngày
+gấp 800 lần văn bản!
+## 3
+::title Thời gian lưu và nhân bản
+::text
+Nhân với thời gian giữ dữ liệu (**retention**) và số bản sao (**replication**, thường là 3 để bền vững).
+
+8 TB mỗi ngày nghe khiêm tốn, nhưng sau năm năm với ba bản sao thành **45 petabyte** dung lượng thô.
+::note1.title Theo thời gian
+::note1.text
+8 TB/ngày × 365 = ~3 PB mỗi năm
+giữ 5 năm         = 15 PB
+× 3 bản sao       = 45 PB thô
+## 4
+::title Băng thông: vào và ra
+::text
+**Ingress** (upload) là lượng dữ liệu mỗi ngày trải đều trong ngày. **Egress** (download) thường lớn hơn nhiều, vì mỗi nội dung được xem nhiều lần.
+
+Egress thường là khoản lớn nhất trên hóa đơn cloud. Đó là lý do lớn để phục vụ media qua CDN.
+::note1.title Băng thông
+::note1.text
+ingress: 8 TB / 86.400 s ≈ 93 MB/s
+egress: mỗi ảnh được xem ~30 lần
+        ≈ 2,8 GB/s ≈ 22 Gbps
+## 5
+::title Lab: máy tính dung lượng
+::text
+Thử một ứng dụng nhắn tin (không media, nhiều bài nhỏ) rồi một ứng dụng video (10% media cỡ 50 MB). Xem con số nào bùng nổ.
+
+Các bài tập trong sách dùng đúng dạng này: URL shortener, ứng dụng nhắn tin, dịch vụ upload video.
+::lab.title Ước lượng dung lượng
+::lab.dau Người dùng hoạt động mỗi ngày
+::lab.posts Bài mỗi người mỗi ngày
+::lab.media Tỉ lệ bài có media
+::lab.size Kích thước media trung bình
+::lab.years Giữ dữ liệu trong
+::lab.rep Số bản sao (replication)
+::lab.views Lượt xem mỗi nội dung
+@@ availability-math
+::metrics avail=Availability của hệ thống | down=Thời gian ngừng cho phép
+## 1
+::title Đếm số 9
+::text
+**Availability** là tỉ lệ thời gian hệ thống hoạt động. Người ta mô tả nó bằng "số 9". Mỗi số 9 thêm vào cắt thời gian ngừng cho phép đi 10 lần, và thường tốn kém hơn nhiều để đạt được.
+
+99,9% nghe hoàn hảo nhưng cho phép gần **9 giờ** sự cố mỗi năm.
+::note1.title Availability → thời gian ngừng mỗi năm
+::note1.text
+99%       "hai số 9"     3,65 ngày
+99,9%     "ba số 9"      8,8 giờ
+99,99%    "bốn số 9"     53 phút
+99,999%   "năm số 9"     5,3 phút
+## 2
+::title Nối tiếp: mắt xích nào cũng phải chạy
+::text
+Khi một request cần **mọi** thành phần, các availability **nhân với nhau**. Ba phần mỗi cái cỡ 99,9% gộp lại thành một con số tệ hơn bất kỳ cái nào.
+
+Một chuỗi gọi microservice sâu 10 service, mỗi cái 99,9%, chỉ còn **99%** availability.
+::key Nối tiếp làm mọi thứ tệ đi: A_tổng = A1 × A2 × A3 …
+::note1.text 0.9999 × 0.999 × 0.9995 = 0.9984 → 99,84%
+## 3
+::title Song song: chỉ cần một bản dự phòng
+::text
+Khi **bất kỳ một** trong nhiều bản sao là đủ, hệ thống chỉ hỏng nếu tất cả cùng hỏng một lúc. Các xác suất không khả dụng nhân với nhau nên trở nên rất nhỏ.
+
+Ba app server mỗi cái 99,9% cho tầng app khoảng chín số 9 (nếu chúng hỏng độc lập với nhau).
+::key Song song làm mọi thứ tốt lên: A = 1 − (1 − A)ⁿ
+::note1.text
+P(cả 3 app cùng sập) = 0.001³ = 10⁻⁹
+→ tầng app ≈ 99,9999999%
+## 4
+::title Lab: xây cho bốn số 9
+::text
+Bắt đầu với một app server và một database. Thêm app server, rồi thêm database standby. Bạn có đạt **99,99%** không?
+
+Giờ thêm các service được gọi nối tiếp. Xem một chuỗi gọi dài ngốn hết độ tin cậy bạn vừa mua nhanh thế nào.
+::lab.title Máy tính availability
+::lab.apps App server (song song)
+::lab.app Mỗi app server
+::lab.dbs Database có standby (failover)
+::lab.chain Thêm service gọi nối tiếp
+## 5
+::title Error budget
+::text
+Thời gian ngừng cho phép là một **ngân sách** bạn được tiêu. Các nhóm dùng nó để cân bằng tốc độ và an toàn: còn ngân sách thì cứ ra tính năng; hết ngân sách thì tập trung vào độ tin cậy.
+
+Việc này biến câu hỏi "nên tin cậy đến mức nào?" thành một con số ai cũng thấy.
+::key 100% là mục tiêu sai. Chọn một con số người dùng thực sự cảm nhận được, phần còn lại dành cho việc tiến nhanh.
+::note1.title Error budget cho 99,9% mỗi tháng
+::note1.text
+30 ngày × 24 h × 60 phút = 43.200 phút
+ngân sách = 0,1% = 43 phút lỗi
+
+đã tốn 30 phút cho một sự cố?
+→ tháng này chậm lại các bản phát hành rủi ro
+@@ quiz
+::q 100 triệu request mỗi ngày là khoảng bao nhiêu request mỗi giây?
+::o Khoảng 100 || Khoảng 1.000 || Khoảng 10.000 || Khoảng 100.000
+::e 100M ÷ ~100.000 giây mỗi ngày ≈ 1.000 req/s (chính xác là 1.157).
+::q Thao tác nào chậm nhất?
+::o Đọc 1 MB từ RAM || Một lần đọc ngẫu nhiên SSD || Một round trip trong cùng datacenter || Một round trip từ châu Á sang Mỹ
+::e Một round trip xuyên đại dương khoảng 150 ms, bị giới hạn bởi tốc độ ánh sáng. Các thao tác còn lại ở mức micro-giây đến dưới mili-giây.
+::q Một ứng dụng ảnh lưu 8 TB ảnh mới mỗi ngày, giữ 5 năm, với 3 bản sao. Dung lượng thô khoảng…
+::o 120 TB || 4,5 PB || 45 PB || 450 PB
+::e 8 TB × 365 × 5 ≈ 14,6 PB, × 3 bản sao ≈ 44 PB.
+::q Ba service mỗi cái availability 99,9% được gọi nối tiếp nhau. Cả chuỗi khoảng…
+::o 99,97% || 99,9% || 99,7% || 97%
+::e Nối tiếp thì nhân: 0,999³ ≈ 0,997 = 99,7%.
+::q Vì sao phải cộng dư địa (nhắm tải ~70%) khi tính số server?
+::o Server rẻ hơn ở mức 70% || Latency bùng nổ gần mức sử dụng 100%, và bạn cần năng lực dự phòng khi một server hỏng || Nhà cung cấp cloud bắt buộc || Để cache hoạt động
+::e Hàng đợi tăng vọt khi gần đầy tải, và bạn phải chịu được việc mất một máy hoặc một zone ngay lúc đỉnh.

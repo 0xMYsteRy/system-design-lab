@@ -1,0 +1,169 @@
+@@ rendering-strategies
+::metrics fcp=First content | load=Server work / visit | fresh=Freshness | seo=SEO
+## 1
+::title Client-side rendering (CSR)
+::text
+The server sends an almost empty HTML page and a JavaScript bundle. The browser downloads the JS, runs it, then calls the API and builds the page itself.
+
+It is simple to host (just files on a CDN) and great for app-like screens after login, but the first screen is slow and search engines may see an empty page.
+## 2
+::title Server-side rendering (SSR)
+::text
+A server builds the full HTML for each request. The user sees content as soon as the HTML arrives; JavaScript then "hydrates" it to make it interactive.
+
+Fast first paint and good SEO, but now you run servers that do work on **every** page view.
+## 3
+::title Static generation (SSG)
+::text
+Build every page **once**, at deploy time, and put the HTML on a CDN. Visits cost nothing and are as fast as possible.
+
+The catch: content is only as fresh as the last build. **Incremental static regeneration (ISR)** rebuilds individual pages in the background every few minutes.
+## 4
+::title Lab: choose per page
+::text
+Switch between the four strategies and raise the round-trip time for a far-away user. CSR suffers most because it needs several round trips before anything appears.
+
+Modern frameworks let you choose **per page**: static marketing pages, SSR product pages, CSR dashboards.
+::key Do the work as early and as few times as possible: at build time if you can, on the server if you must, in the browser for what is truly personal and interactive.
+::lab.title Pick a strategy
+::lab.mode Rendering strategy
+::lab.mode.csr CSR – browser builds page
+::lab.mode.ssr SSR – server builds each visit
+::lab.mode.ssg SSG – built at deploy
+::lab.mode.isr ISR – static, refreshed every 60 s
+::lab.rtt User round-trip time
+@@ web-performance
+::metrics req=Requests | kb=Bytes downloaded | lcp=Largest content (LCP)
+## 1
+::title The slow page
+::text
+A typical slow page downloads one huge JavaScript bundle, thirty full-size images and several CSS and font files, all before showing the main content.
+
+On a phone with a slow network, every byte and every request hurts. The fixes fall into three ideas: **fewer, smaller, later**.
+## 2
+::title Lab: apply the fixes
+::text
+Turn on each optimisation and watch the byte count and LCP (when the biggest piece of content appears).
+
+**Fewer**: bundle files, use HTTP/2. **Smaller**: compress, resize images, split code. **Later**: lazy-load what is below the fold.
+::key The fastest request is the one you never make. The next fastest is a small one from a nearby cache.
+::lab.title Optimise the page
+::lab.split Code splitting (load JS per page)
+::lab.lazy Lazy-load images below the fold
+::lab.webp Resize + modern formats (WebP/AVIF)
+::lab.gzip Compress text (Brotli/gzip)
+::lab.h2 HTTP/2 + bundle small files
+## 3
+::title Core Web Vitals
+::text
+Google measures three things from real users: how fast the main content appears (**LCP**), how fast the page reacts to input (**INP**), and how much it jumps around while loading (**CLS**).
+
+Measure them from real devices, not only your fast laptop. Long JavaScript tasks hurt INP; images without set sizes hurt CLS.
+::note1.title Core Web Vitals (good)
+::note1.text
+LCP  largest content shown   < 2.5 s
+INP  reacts to a tap          < 200 ms
+CLS  layout jumps around      < 0.1
+@@ offline-workers
+::metrics net=Network | res=Page result | ui=UI thread
+## 1
+::title A proxy inside the browser
+::text
+A **service worker** is a script that sits between your page and the network. Every request from the page passes through it, and it can answer from its own **cache**.
+
+It runs separately from the page and keeps working after the tab is closed (for push notifications and background sync).
+## 2
+::title Lab: go offline
+::text
+Pick **no service worker** and turn the network off: the user gets an error page. Now try **network first** and **cache first**.
+
+Cache-first loads the app shell instantly every time and refreshes in the background. This is how many web apps feel as fast as native ones.
+::key **Progressive enhancement**: the page works at a basic level everywhere, and gets better when the browser supports more.
+::lab.title Network conditions
+::lab.off Turn off the network
+::lab.strat Caching strategy
+::lab.strat.none No service worker
+::lab.strat.net Network first, cache fallback
+::lab.strat.cache Cache first (app shell)
+## 3
+::title Web workers: keep the UI smooth
+::text
+JavaScript on a page runs on one main thread that also handles clicks and drawing. A heavy job (parsing a big file, image filters, search indexing) freezes the page.
+
+A **web worker** runs code on a background thread. The page sends it a message, carries on, and gets the result later.
+@@ cors
+::metrics origin=Origins | result=Browser decision
+## 1
+::title Same-origin policy
+::text
+Browsers only let a page read responses from its **own origin** (same scheme, host and port). This stops any website you visit from reading your bank's API with your cookies.
+
+Your own frontend on **app.shop.com** calling **api.shop.com** is also cross-origin, so the browser blocks reading the response by default.
+::note1.title origin = scheme + host + port
+::note1.text
+https://app.shop.com
+https://api.shop.com   ← different host
+## 2
+::title Preflight: asking permission
+::text
+For non-simple requests (JSON bodies, custom headers, PUT/DELETE) the browser first sends an **OPTIONS preflight** asking: "may app.shop.com send this?"
+
+The server answers with **Access-Control-Allow-*** headers. CORS is enforced by the browser, using rules the server publishes.
+::note1.title Server reply
+::note1.text
+Access-Control-Allow-Origin: https://app.shop.com
+Access-Control-Allow-Methods: GET, POST
+Access-Control-Allow-Headers: Content-Type
+## 3
+::title Lab: configure the API
+::text
+Try each setting. With an exact origin, your app works and other sites are blocked. A wildcard with cookies is refused by browsers.
+
+CORS is **not** a server-side security feature: tools like curl ignore it. Your API still needs authentication.
+::key Allow a short list of exact origins. Never reflect whatever Origin header arrives.
+::lab.title Server CORS settings
+::lab.cfg Access-Control-Allow-Origin
+::lab.cfg.none (not sent)
+::lab.cfg.app https://app.shop.com
+::lab.cfg.star * (anyone)
+::lab.cred Requests send cookies (credentials)
+@@ a11y-i18n-responsive
+::metrics reach=Users who can use it
+## 1
+::title Accessibility
+::text
+About one in six people has a disability. **Semantic HTML** (real buttons, headings, labels, alt text) lets screen readers and keyboards work for free. ARIA fills the gaps for custom widgets.
+
+Accessibility is also a design system concern: colour contrast, focus states and motion settings belong in shared components.
+## 2
+::title Internationalization
+::text
+**i18n** means building so text, dates, numbers and currency can change without code changes: no hard-coded strings, flexible layouts for longer words, right-to-left support.
+
+**l10n** is the translation itself. "1,234.5" in English is "1.234,5" in Vietnamese.
+::note1.text
+i18n: build so text/format can change
+l10n: actually translate for vi-VN
+## 3
+::title Responsive and compatible
+::text
+**Responsive design** uses fluid grids and media queries so one page fits a 360 px phone and a 4K screen. Design mobile-first.
+
+**Browser compatibility**: decide which browsers you support, use feature detection, and add polyfills only where needed.
+::key Front-end system design is not only performance. It is making one codebase work for every user and every device.
+@@ quiz
+::q A docs site changes once a week and must load fast worldwide. Best rendering strategy?
+::o Client-side rendering || Server-side rendering on every request || Static generation served from a CDN || Render in a web worker
+::e Build once at deploy time, serve from the edge. Nothing to compute per visit.
+::q What does a service worker let you do?
+::o Run SQL in the browser || Intercept network requests and answer from a cache, even offline || Speed up the CPU || Bypass CORS
+::e It is a programmable proxy in the browser, used for offline support, caching strategies and push.
+::q Your frontend on app.shop.com can’t read responses from api.shop.com. Why?
+::o DNS is broken || They are different origins and the API sends no CORS headers || HTTPS is required || The API is down
+::e Different hosts are different origins. The API must allow the frontend’s origin via Access-Control-Allow-Origin.
+::q Which change mainly improves "later" in fewer/smaller/later?
+::o Brotli compression || Lazy-loading images below the fold || HTTP/2 || Converting images to WebP
+::e Lazy loading delays work until it is needed, so the first screen loads sooner.
+::q A heavy JSON parse freezes the page for 2 seconds. Best fix?
+::o Move it to a web worker || Add a CDN || Use SSR || Increase cache TTL
+::e Web workers run on a background thread, so the UI thread stays free to respond to input.

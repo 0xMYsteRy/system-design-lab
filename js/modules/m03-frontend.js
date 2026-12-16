@@ -1,4 +1,5 @@
 import { ms, num, bytes, table, grade } from '../util.js';
+import { tx } from '../i18n.js';
 
 const rendering = {
   id: 'rendering-strategies',
@@ -59,7 +60,7 @@ The catch: content is only as fresh as the last build. **Incremental static rege
           return {
             show: M.show, flows: M.flows,
             m: { fcp: [ms(M.fcp), grade(M.fcp, 800, 1800)], load: M.load, fresh: M.fresh, seo: M.seo },
-            out: { csr: 'Good for: dashboards and app screens behind login.', ssr: 'Good for: personalised pages that must be fresh and indexable (search results, product pages with stock).', ssg: 'Good for: docs, blogs, marketing pages.', isr: 'Good for: large catalogs where a minute of staleness is fine.' }[v.mode],
+            out: tx({ csr: 'Good for: dashboards and app screens behind login.', ssr: 'Good for: personalised pages that must be fresh and indexable (search results, product pages with stock).', ssg: 'Good for: docs, blogs, marketing pages.', isr: 'Good for: large catalogs where a minute of staleness is fine.' }[v.mode], { csr: 'Hợp cho: dashboard và màn hình ứng dụng sau đăng nhập.', ssr: 'Hợp cho: trang cá nhân hóa cần mới và được index (kết quả tìm kiếm, trang sản phẩm có tồn kho).', ssg: 'Hợp cho: tài liệu, blog, trang marketing.', isr: 'Hợp cho: danh mục lớn, cũ một phút cũng không sao.' }[v.mode]),
           };
         },
       },
@@ -118,7 +119,7 @@ On a phone with a slow network, every byte and every request hurts. The fixes fa
             m: { req: [String(reqs), grade(reqs, 20, 35)], kb: [bytes(kb * 1000), grade(kb, 800, 2000)], lcp: [ms(lcp), grade(lcp, 2500, 4000)] },
             set: { js: { sub: bytes(js * 1000) }, img: { sub: bytes(img * 1000) + (v.lazy ? ' (8 now)' : '') }, css: { sub: bytes(css * 1000) } },
             flows: [['b', 'cdn', 'req', { rate: reqs / 14 }], ['cdn', 'b', 'res', { rate: reqs / 14 }], ['cdn', 'js', 'read', { rate: js / 600 }], ['cdn', 'img', 'read', { rate: img / 700 }], ['cdn', 'css', 'read', { rate: 0.5 }]],
-            out: lcp < 2500 ? '✅ LCP under 2.5 s: Google counts this as "good".' : 'Goal: LCP under 2.5 s on a mid-range phone.',
+            out: lcp < 2500 ? tx('✅ LCP under 2.5 s: Google counts this as "good".', '✅ LCP dưới 2,5 s: Google xếp vào mức "tốt".') : tx('Goal: LCP under 2.5 s on a mid-range phone.', 'Mục tiêu: LCP dưới 2,5 s trên điện thoại tầm trung.'),
           };
         },
       },
@@ -247,7 +248,7 @@ The server answers with **Access-Control-Allow-*** headers. CORS is enforced by 
           return {
             flows: [['app', 'api', appOk ? 'req' : 'fail'], ...(appOk ? [['api', 'app', 'res']] : []), ['evil', 'api', evilOk ? 'req' : 'fail', { rate: 0.6 }], ...(evilOk ? [['api', 'evil', 'res', { rate: 0.6 }]] : [])],
             m: { result: appOk ? (evilOk ? ['Anyone can read', 'warn'] : ['Only your app allowed', 'good']) : ['Your app is blocked', 'bad'] },
-            out: v.cfg === 'star' && v.cred ? 'Browsers refuse <code>*</code> together with credentials. List exact origins instead.' : v.cfg === 'star' ? 'Fine for a truly public API, never for one using cookies.' : '',
+            out: v.cfg === 'star' && v.cred ? tx('Browsers refuse <code>*</code> together with credentials. List exact origins instead.', 'Trình duyệt từ chối <code>*</code> đi kèm credentials. Hãy liệt kê chính xác các origin.') : v.cfg === 'star' ? tx('Fine for a truly public API, never for one using cookies.', 'Ổn cho API thực sự công khai, không bao giờ cho API dùng cookie.') : '',
           };
         },
       },

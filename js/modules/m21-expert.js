@@ -1,4 +1,5 @@
 import { pct, ms, num, table, grade, rng } from '../util.js';
+import { tx } from '../i18n.js';
 
 const CELLS = ['c1', 'c2', 'c3', 'c4', 'c5', 'c6'];
 const cells = {
@@ -34,12 +35,12 @@ The **blast radius** of any failure is the whole system. At large scale, that's 
           if (v.m === 'cells') {
             st.c1 = 'bad'; st.c4 = 'bad';
             hit = 1 / 3;
-            out = 'The poison customer only takes down its own cell (workers 1 and 4). Two thirds of customers never notice. Cells are full copies of the stack, deployed one at a time.';
+            out = tx('The poison customer only takes down its own cell (workers 1 and 4). Two thirds of customers never notice. Cells are full copies of the stack, deployed one at a time.', 'Khách hàng độc hại chỉ kéo sập cell của chính nó (worker 1 và 4). Hai phần ba khách hàng không hề nhận ra. Cell là bản sao đầy đủ của cả stack, được deploy lần lượt từng cái.');
           } else {
             st.c2 = 'bad'; st.c5 = 'bad';
             // combos of 2 from 6 = 15; only customers with exactly {2,5} share both
             hit = 1 / 15;
-            out = 'There are 15 possible pairs from 6 workers. Only customers with exactly the same pair as the poison customer lose both workers: <b>~7%</b>. Everyone else still has at least one healthy worker. With 100 workers and 5 per customer, overlap becomes vanishingly rare.';
+            out = tx('There are 15 possible pairs from 6 workers. Only customers with exactly the same pair as the poison customer lose both workers: <b>~7%</b>. Everyone else still has at least one healthy worker. With 100 workers and 5 per customer, overlap becomes vanishingly rare.', 'Có 15 cặp có thể chọn từ 6 worker. Chỉ những khách hàng trùng đúng cặp với khách hàng độc hại mới mất cả hai worker: <b>~7%</b>. Mọi người khác vẫn còn ít nhất một worker khỏe. Với 100 worker và 5 worker mỗi khách hàng, việc trùng nhau trở nên cực hiếm.');
           }
           return {
             state: st,
@@ -90,7 +91,7 @@ const tail = {
             state: st, set,
             flows: [['u', 'agg', 'req'], ...Array.from({ length: 8 }, (_, i) => ['agg', 'l' + i, 'req', { rate: 0.5 }])],
             m: { fan: num(v.n) + ' servers', pslow: [pct(pslow, 1), grade(pslow, 0.05, 0.3)], p99: [ms(userP99), grade(userP99, 100, 500)] },
-            out: `Each server is slow 1% of the time. Touching ${v.n} servers: P(at least one slow) = 1 − 0.99^${v.n} = <b>${pct(1 - Math.pow(0.99, v.n), 0)}</b>.` + (v.hedge ? ' With hedging, a request is slow only if both copies are slow, costing ~5% extra load.' : ''),
+            out: tx(`Each server is slow 1% of the time. Touching ${v.n} servers: P(at least one slow) = 1 − 0.99^${v.n} = <b>${pct(1 - Math.pow(0.99, v.n), 0)}</b>.` + (v.hedge ? ' With hedging, a request is slow only if both copies are slow, costing ~5% extra load.' : ''), `Mỗi server chậm 1% số lần. Chạm ${v.n} server: P(ít nhất một cái chậm) = 1 − 0,99^${v.n} = <b>${pct(1 - Math.pow(0.99, v.n), 0)}</b>.` + (v.hedge ? ' Với hedging, một request chỉ chậm khi cả hai bản đều chậm, tốn thêm ~5% tải.' : '')),
           };
         },
       },
@@ -154,7 +155,7 @@ So the design goals shift: maximise GPU utilisation, stream tokens fast, and rat
             state: { g1: fits ? undefined : 'bad' },
             flows: [['u', 'gw', 'req', { rate: 1 + eff / 30 }], ['gw', 'sch', 'req', { rate: 1 + eff / 30 }], ['sch', 'g1', 'req', { rate: 1 + eff / 30 }], ['g1', 'u', 'res', { rate: Math.min(6, tput / 300), size: 3.5, noEdge: true }]],
             m: { batch: fits ? String(v.b) : [`${eff} (memory cap)`, 'bad'], tput: num(tput), ttft: [ms(ttft), grade(ttft, 800, 2000)], cost: ['$' + cost.toFixed(2), grade(cost, 2, 6)] },
-            out: fits ? 'Bigger batches share each pass over the weights across many users: much higher throughput and lower cost, at a small latency cost.' : 'The KV cache no longer fits in GPU memory. Requests must wait or be evicted. Long contexts eat memory fast; techniques like paged attention and KV-cache quantisation help.',
+            out: fits ? tx('Bigger batches share each pass over the weights across many users: much higher throughput and lower cost, at a small latency cost.', 'Batch lớn hơn chia mỗi lượt đọc trọng số cho nhiều người dùng: throughput cao hơn nhiều và chi phí thấp hơn, đổi lại chút latency.') : tx('The KV cache no longer fits in GPU memory. Requests must wait or be evicted. Long contexts eat memory fast; techniques like paged attention and KV-cache quantisation help.', 'KV cache không còn vừa memory GPU. Request phải chờ hoặc bị loại. Ngữ cảnh dài ngốn memory rất nhanh; các kỹ thuật như paged attention và lượng tử hóa KV cache giúp được.'),
           };
         },
       },

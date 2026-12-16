@@ -1,0 +1,79 @@
+@@ logs-metrics-traces
+::metrics sig=Best signal | q=Answers
+## 1
+::title Metrics
+::text
+**Metrics** are cheap numbers sampled over time: request rate, error rate, latency percentiles, CPU, queue depth. Dashboards and alerts are built on them.
+
+Start with **RED** for every service (Rate, Errors, Duration) and **USE** for resources (Utilisation, Saturation, Errors).
+## 2
+::title Logs
+::text
+**Logs** record individual events with full detail. Make them **structured** (JSON with fields), include a request or trace ID, and never log secrets or personal data you don't need.
+
+Logs are the most detailed signal and the most expensive to store at scale, so sample noisy debug logs.
+::note1.text {"level":"error","trace":"7f3a","order":812,"msg":"card declined"}
+## 3
+::title Distributed traces
+::text
+A **trace** follows one request through every service. Each hop is a **span** with start time and duration, linked by a trace ID passed in headers (OpenTelemetry standardises this).
+
+The waterfall instantly shows which service ate the time, something no single service's logs can tell you.
+::note1.title Trace 7f3a (waterfall)
+::note1.text
+gateway   ████████████████████ 1,920 ms
+ orders    ███████████████████  1,880 ms
+  fraud     █████████████████    1,710 ms  ← here
+  payments              ██        150 ms
+## 4
+::title Lab: which signal?
+::text Pick each symptom and see which signal answers it fastest. In practice you move between them: a **metric** alert fires, a **trace** shows which service, **logs** for that trace ID show why.
+::key Propagate one trace ID through every service and include it in every log line. It ties all three signals together.
+::lab.title Investigate
+::lab.s Symptom
+::lab.s.slow Checkout p99 went from 200 ms to 2 s
+::lab.s.errors Error rate jumped to 5% at 14:02
+::lab.s.why One customer says their order failed
+@@ slos-alerting
+::metrics slo=SLO | burn=Burn rate | left=Budget left (30 days) | page=Page someone?
+## 1
+::title SLI, SLO, SLA
+::text
+An **SLI** (indicator) is a measurement of good behaviour, like "share of requests that succeed in under 300 ms". An **SLO** (objective) is the internal target: 99.9% over 30 days. An **SLA** is a contract with customers, usually looser than the SLO, with money attached.
+
+The gap between 100% and the SLO is the **error budget**.
+::note1.text SLI: measured good/total · SLO: target 99.9% / 30 days · SLA: contract with penalties
+## 2
+::title Lab: burn-rate alerting
+::text
+**Burn rate** is how fast you're spending the error budget: 1× uses it exactly over 30 days. A 14× burn empties it in about two days, so page someone. A 2× burn is a ticket for working hours.
+
+Try 0.5% errors for 2 hours, then 5% for 1 hour.
+::key Alert on user-visible symptoms (SLO burn), not on every CPU spike. Every page should need a human, now.
+::lab.title Current error rate
+::lab.err Bad requests right now
+::lab.hours For how long
+## 3
+::title Incidents & postmortems
+::text
+During an incident, one person coordinates, others investigate, and someone communicates with users. **Mitigate first** (roll back, fail over, shed load), diagnose later.
+
+Afterwards, write a **blameless postmortem**: focus on how the system allowed the failure, not who pressed the button. The action items are how reliability actually improves.
+::note1.title Blameless postmortem
+::note1.text
+timeline · impact · root causes (plural)
+what went well · what was lucky
+action items with owners and dates
+@@ quiz
+::q p99 latency doubled and you need to know which of 8 services is responsible. Best signal?
+::o CPU metrics || A distributed trace || Access logs of the gateway || An SLA
+::e Traces show time spent in each service for a request.
+::q What ties logs, metrics and traces together?
+::o A shared database || A trace/correlation ID propagated through every call || The same dashboard colour || NTP
+::e With one ID in every log line and span, you can jump between signals.
+::q SLO 99.9% over 30 days; current error rate 1.44%. Burn rate?
+::o 1.4× || 14.4× || 144× || 0.14×
+::e 1.44% ÷ 0.1% budget = 14.4×: the month’s budget is gone in about 2 days.
+::q Which alert is best practice?
+::o CPU > 70% on any host || Error budget burning fast for checkout || Disk > 50% || Any log line with WARN
+::e Alert on user-visible symptoms; causes belong on dashboards.

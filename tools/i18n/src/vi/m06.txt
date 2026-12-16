@@ -1,0 +1,95 @@
+@@ cdn-how
+::metrics lat=Thời gian tải (người dùng châu Á) | origin=Request tới origin | hit=Tỉ lệ hit ở edge
+## 1
+::title Ai cũng đi tới origin
+::text
+Server của bạn ở Mỹ. Một người dùng ở Hà Nội cách khoảng **230 ms** mỗi round trip, và một trang cần hàng chục file. Mọi người dùng trên thế giới cũng đánh vào đúng một origin cho từng bức ảnh.
+
+Người dùng ở xa thấy site chậm, và origin phải trả cho toàn bộ băng thông.
+## 2
+::title Edge gần người dùng
+::text
+**CDN** chạy hàng trăm **edge server** (điểm hiện diện, PoP) khắp thế giới. DNS đưa mỗi người dùng tới edge gần nhất. Nếu edge có sẵn file, nó trả lời ngay: đó là **cache hit**.
+
+Khi **miss**, edge lấy file từ origin một lần, lưu lại, rồi từ đó phục vụ mọi người ở gần.
+::key CDN là một cache sống gần người dùng. Nó cắt giảm latency và gánh phần lớn tải và băng thông thay cho origin.
+## 3
+::title Lab: tinh chỉnh CDN
+::text
+Đo từ Hà Nội khi bật và tắt CDN. Rồi hạ tỉ lệ hit: ở 50% CDN vẫn có ích, nhưng origin lại phải gánh một nửa traffic.
+
+Đo từ Ohio, cạnh origin: CDN gần như không đổi latency ở đó, nhưng vẫn giảm tải cho origin.
+::lab.title Thiết lập CDN
+::lab.on Bật CDN
+::lab.hit Tỉ lệ hit ở edge
+::lab.reg Đo từ
+::lab.reg.asia Hà Nội
+::lab.reg.eu Berlin
+::lab.reg.us Ohio
+## 4
+::title Nên đưa gì lên CDN
+::text
+Bất cứ thứ gì **giống nhau với nhiều người dùng** và ít thay đổi đều rất hợp với CDN: tài nguyên tĩnh, video, file tải về.
+
+CDN hiện đại còn có thể cache phản hồi API trong thời gian ngắn, chạy code ở edge, terminate TLS gần người dùng, và hấp thụ tấn công DDoS trước khi chúng tới bạn.
+::note1.title Rất hợp
+::note1.text
+ảnh, CSS, JS, font
+segment video (streaming)
+file cài phần mềm, bản vá game
+toàn bộ site tĩnh
+::note2.title Cẩn thận
+::note2.text
+HTML cá nhân hóa, lời gọi API
+(chỉ với TTL ngắn / logic ở edge)
+@@ cdn-caching-rules
+::metrics hit=Tỉ lệ hit ở edge | stale=Người dùng còn bản cũ | origin=Tải lên origin
+## 1
+::title Origin quyết định bằng header
+::text
+Origin báo cho các cache phải làm gì qua header **Cache-Control**. **max-age=3600** nghĩa là "ai cũng được giữ bản này một giờ". **no-store** nghĩa là "không bao giờ cache".
+
+max-age càng dài thì tỉ lệ hit càng cao, và một file đã đổi càng có thể bị cũ lâu hơn.
+::note1.text Cache-Control: public, max-age=3600
+## 2
+::title Lab: phát hành phiên bản 2
+::text
+Chọn **max-age=1 ngày, cùng tên file**, rồi deploy v2. Người dùng vẫn ở code cũ. Purge CDN có giúp, nhưng trình duyệt vẫn giữ bản cache riêng.
+
+Giờ chọn **tên có phiên bản** và deploy. Bản build mới có tên file mới, nên chẳng có gì cũ để phải vật lộn.
+::key **Gắn dấu vân tay vào tên file tĩnh và cache chúng một năm.** Giữ HTML sống ngắn để nó trỏ tới tên file mới nhất.
+::lab.title Chính sách cache
+::lab.pol Chính sách cho app.js
+::lab.pol.nostore no-store (không bao giờ cache)
+::lab.pol.short max-age=60, cùng tên file
+::lab.pol.long max-age=1 ngày, cùng tên file
+::lab.pol.ver max-age=1 năm + tên có phiên bản app.3f9a.js
+::lab.dep 🚀 Deploy v2
+::lab.purge 🧹 Purge cache CDN
+## 3
+::title Invalidation, push hay pull, bảo mật
+::text
+**Invalidation** (purge) bảo các edge bỏ một file; dùng cho trường hợp khẩn cấp, không phải mỗi lần deploy. **Cache tag** cho phép purge cả nhóm đối tượng một lúc.
+
+Hầu hết CDN là **pull**: chúng lấy file khi có yêu cầu. CDN **push** hợp với file lớn bạn upload một lần. Bật HTTPS ở edge, hạn chế ai được truy cập thẳng origin, và theo dõi tỉ lệ hit cùng tỉ lệ lỗi.
+::note1.title CDN pull
+::note1.text
+edge lấy từ origin khi miss
+dễ, là mặc định
+::note2.title CDN push
+::note2.text
+bạn tự upload file lên CDN
+cho file lớn, ít đổi (video, bộ cài)
+@@ quiz
+::q Chuyện gì xảy ra khi cache CDN bị miss?
+::o Người dùng nhận lỗi || Edge lấy file từ origin, lưu lại, rồi phục vụ || Trình duyệt thử lại sau || DNS thay đổi
+::e Miss đi tới origin một lần; người dùng ở gần sau đó sẽ được hit.
+::q Cách tốt nhất để cache các gói JavaScript?
+::o no-store || max-age=60 với cùng tên || max-age dài với mã hash nội dung trong tên file || Purge sau mỗi request
+::e Bản build mới có tên file mới, nên bạn cache mãi mãi mà không lo bị cũ.
+::q Với site đặt ở Mỹ, người dùng nào được CDN giảm latency ít nhất?
+::o Người dùng ở Hà Nội || Người dùng ở Berlin || Người dùng ngay cạnh origin ở Mỹ || Ai cũng được như nhau
+::e CDN rút ngắn khoảng cách; người dùng vốn đã gần origin tiết kiệm được ít latency (nhưng tải lên origin vẫn giảm).
+::q Thứ nào không hợp để cache lâu trên CDN?
+::o Ảnh sản phẩm || Font || Trang tài khoản cá nhân hóa || Segment video
+::e Nội dung cá nhân hóa khác nhau theo từng người; cache rộng rãi có nguy cơ cho người này xem dữ liệu của người kia.

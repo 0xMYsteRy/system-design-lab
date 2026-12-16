@@ -1,0 +1,132 @@
+@@ lb-basics
+::metrics healthy=Healthy servers | err=Error rate | spof=Weakest point
+## 1
+::title The traffic cop
+::text
+A **load balancer** sits in front of a group of servers and gives each incoming request to one of them. Clients only know one address; the servers behind it can change freely.
+
+It spreads load evenly, lets you add capacity, and hides failures, as long as it knows which servers are healthy.
+## 2
+::title Health checks
+::text
+Server 2 crashes. Until the balancer notices, one in three requests fails.
+
+The balancer polls each server with a **health check** (for example GET /health every 5 seconds). After a few failures in a row it marks the server unhealthy and stops sending it traffic.
+::note1.text
+GET /health
+every 5 s
+## 3
+::title Routed around the failure
+::text
+Now all traffic goes to the two healthy servers, and the balancer keeps probing server 2 so it can return when it recovers.
+
+A good health check tests what matters (can the app reach its database?) but stays cheap, so it can't overload anything itself.
+::key Health checks turn a dead server from an outage into a small loss of capacity.
+## 4
+::title Who balances the balancer?
+::text
+Now the load balancer itself fails. Three healthy servers, and every request fails anyway.
+
+The balancer is a single point of failure unless it is redundant too.
+## 5
+::title Active-passive pair
+::text
+Run two balancers that share a **virtual IP**. The standby sends heartbeats to the active one; when heartbeats stop, it takes over the IP within seconds.
+
+**Active-active** goes further: both balancers carry traffic all the time (often via DNS returning both), so no capacity sits idle.
+## 6
+::title Hardware, software, cloud
+::text
+**Hardware** balancers (F5, Citrix) are fast appliances, expensive and fixed in capacity. **Software** balancers (NGINX, HAProxy, Envoy) run on normal servers and scale out. **Cloud** balancers (AWS ALB/NLB, Google Cloud LB) are managed and redundant for you.
+
+Large sites also balance at the DNS level, returning different balancer addresses to different users.
+@@ lb-algorithms
+::metrics algo=Algorithm | p50=p50 latency | p99=p99 latency | spread=Busiest server share
+## 1
+::title Round robin
+::text
+**Round robin** hands requests out in turn: 1, 2, 3, 4, 1, 2, 3, 4… It is simple and fair if every server and every request is the same.
+
+But server 3 here is twice as big, so it sits half idle. And if one request takes 10× longer than others, round robin doesn't care.
+## 2
+::title Weighted and dynamic algorithms
+::text
+**Weighted round robin** gives bigger servers more turns. **Least connections** sends each request to the server with the fewest in progress, so it adapts to slow requests. **Least response time** also weighs how fast each server has been recently.
+
+**IP hash** always sends one client to the same server (useful for caches or sticky sessions). **Random** is simple and, with many servers, nearly as good as round robin.
+::note1.title The menu
+::note1.text
+weighted RR   bigger box gets more turns
+least conn    fewest open requests
+least resp.   connections × recent latency
+IP hash       same client → same server
+random        pick any (surprisingly OK)
+## 3
+::title Lab: race the algorithms
+::text
+Every run uses the same 600 requests. Compare p99 latency across the algorithms. Then make server 2 slow and run them again.
+
+Round robin and random keep feeding the slow server. Least connections and least response time notice it piling up and back off.
+::key When servers or requests differ, prefer an algorithm that **looks at the servers** (least connections / least response time) over one that just takes turns.
+::lab.title Same 600 requests, different algorithm
+::lab.algo Algorithm
+::lab.algo.rr Round robin
+::lab.algo.wrr Weighted round robin
+::lab.algo.lc Least connections
+::lab.algo.lrt Least response time
+::lab.algo.ip IP hash
+::lab.algo.rand Random
+::lab.slow Server 2 becomes 4× slower (noisy neighbour)
+## 4
+::title IP hash and hot clients
+::text
+With IP hash, a few very busy clients (a big office behind one NAT address, or a partner calling your API) always land on the same server. That server runs hot while others idle.
+
+Use hashing only when you need **affinity** (for example, to hit a warm per-server cache), and hash on something more even than IP when you can.
+::lab.algo Algorithm
+::lab.algo.ip IP hash
+::lab.algo.lc Least connections
+::lab.slow Server 2 slow
+@@ l4-vs-l7
+::metrics mode=Mode | sees=Balancer can see | dropped=Dropped requests
+## 1
+::title Lab: L4 or L7?
+::text
+A **Layer 4** balancer works on TCP connections: it sees only IP addresses and ports. A **Layer 7** balancer understands HTTP: it can route **/api** to API servers and **/img** to the image service.
+
+Switch modes. Then turn on **TLS termination**, which L7 needs to read encrypted requests.
+::key L4: faster and simpler. L7: smarter routing. Many systems use an L4 balancer in front of L7 proxies.
+::lab.title Balancer type
+::lab.mode Mode
+::lab.mode.l4 Layer 4 (TCP / UDP)
+::lab.mode.l7 Layer 7 (HTTP)
+::lab.tls Terminate TLS at the balancer
+## 2
+::title TLS termination
+::text
+Decrypting TLS at the balancer means certificates live in one place and app servers skip the crypto work. Traffic behind the balancer is then plain HTTP, or re-encrypted if your security rules require encryption everywhere (common in zero-trust networks).
+
+The balancer becomes a sensitive component: it holds the private keys.
+## 3
+::title Connection draining
+::text
+To deploy or scale down, you remove a server from the pool. If you kill it instantly, requests in progress fail.
+
+**Connection draining** stops sending **new** requests to it but lets current ones finish (with a timeout, say 30 s), and only then shuts it down. Deploys become invisible to users.
+::key Also log and monitor at the balancer: it sees every request, so it is the best place for latency and error metrics.
+@@ quiz
+::q How does a load balancer avoid sending traffic to a crashed server?
+::o DNS TTL || Periodic health checks || Sticky sessions || TLS termination
+::e It probes each server and removes ones that fail several checks in a row.
+::q One server is much slower than the rest. Which algorithm adapts best?
+::o Round robin || Random || Least connections / least response time || IP hash
+::e They look at outstanding requests or latency, so the slow server automatically gets less traffic.
+::q Routing /api/* and /img/* to different server pools needs…
+::o A Layer 4 balancer || A Layer 7 balancer || Round robin DNS || RAID 10
+::e Only an L7 balancer understands HTTP paths and headers.
+::q What does connection draining do?
+::o Closes all connections at once || Stops new requests to a server while letting in-flight ones finish || Compresses responses || Moves sessions to Redis
+::e It makes removing a server for deploys or scale-down invisible to users.
+::q How do you stop the load balancer being a single point of failure?
+::o Use a bigger balancer || Run a redundant pair (active-passive with a virtual IP, or active-active) || Add more app servers || Use IP hash
+::e A standby takes over the virtual IP when heartbeats stop, or both run active behind DNS.

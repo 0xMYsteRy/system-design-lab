@@ -1,5 +1,10 @@
 import { pct, num, table, grade } from '../util.js';
+import { tx } from '../i18n.js';
 
+const TESTS_VI = {
+  unit: 'Bug logic trong một hàm hoặc một class', integ: 'Code + DB / queue / cache thật chạy cùng nhau', contract: 'Một service đổi API và làm hỏng consumer',
+  e2e: 'Các hành trình người dùng quan trọng chạy được xuyên cả hệ thống', load: 'Giới hạn latency và năng lực trước khi người dùng thật phát hiện', chaos: 'Failover, retry và cảnh báo thật sự hoạt động',
+};
 const TESTS = {
   unit: { name: 'Unit tests', n: 'thousands', speed: ['ms each', 'good'], catches: 'Logic bugs in one function or class', where: ['t1'] },
   integ: { name: 'Integration tests', n: 'hundreds', speed: ['seconds', 'good'], catches: 'Code + real DB / queue / cache together', where: ['t2'] },
@@ -38,7 +43,7 @@ Inverting the pyramid (mostly E2E) gives slow, flaky pipelines nobody trusts.`,
         run(v) {
           const T = TESTS[v.t];
           const st = {}; ['t1', 't2', 't3', 't4', 't5'].forEach((x) => { st[x] = T.where.includes(x) ? 'ok' : 'dim'; });
-          return { state: st, m: { kind: T.name, n: T.n, speed: T.speed }, out: '<b>Catches:</b> ' + T.catches };
+          return { state: st, m: { kind: T.name, n: T.n, speed: T.speed }, out: tx('<b>Catches:</b> ', '<b>Bắt được:</b> ') + tx(T.catches, TESTS_VI[v.t]) };
         },
       },
       text: `Browse the layers. In a microservice world, **contract tests** are especially valuable: each consumer records what it expects from an API, and the provider's pipeline fails if a change would break it, without spinning up the whole system.
@@ -49,6 +54,13 @@ Inverting the pyramid (mostly E2E) gives slow, flaky pipelines nobody trusts.`,
   ],
 };
 
+const STRAT_VI = {
+  bigbang: 'Mọi người dùng cùng nhận v42 một lúc. Bug đánh vào 100% traffic cho tới khi bạn phát hiện và deploy lại.',
+  rolling: 'Server được cập nhật theo từng đợt. Lúc đầu ít người dính hơn, nhưng tới khi phát hiện lỗi thì nửa fleet đã chạy v42.',
+  bluegreen: 'v42 chạy trên một bản sao rảnh đầy đủ (green). Chuyển traffic một lần; chuyển ngược lại tức thì. Mọi người dùng bị ảnh hưởng tới khi bạn chuyển lại.',
+  canary: 'v42 nhận 5% traffic. Kiểm tra tự động so tỉ lệ lỗi với v41 và rollback trước khi phần lớn người dùng kịp thấy.',
+  flag: 'Code được phát hành ở trạng thái tắt. Bật cho nhân viên, rồi 1%, rồi nhiều hơn. Tắt đi không cần deploy.',
+};
 const STRAT = {
   bigbang: { name: 'All at once', hit: 1, roll: '15 min (redeploy old)', note: 'Every user gets v42 together. The bug hits 100% of traffic until you notice and redeploy.' },
   rolling: { name: 'Rolling update', hit: 0.5, roll: '10 min', note: 'Servers update in batches. Fewer users hit at first, but by the time errors are noticed half the fleet is on v42.' },
@@ -92,7 +104,7 @@ Small, frequent releases are safer than big rare ones: less changes at once, eas
             state: { neu: share >= 0.5 ? 'bad' : 'hot' },
             set: { lb: { sub: `${pct(1 - share)} / ${pct(share)}` } },
             m: { strat: S.name, hit: [pct(share), grade(share, 0.06, 0.4)], roll: S.roll },
-            out: S.note,
+            out: tx(S.note, STRAT_VI[v.s]),
           };
         },
       },

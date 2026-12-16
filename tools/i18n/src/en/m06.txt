@@ -1,0 +1,95 @@
+@@ cdn-how
+::metrics lat=Load time (Asia user) | origin=Origin requests | hit=Edge hit ratio
+## 1
+::title Everyone goes to the origin
+::text
+Your server is in the US. A user in Hanoi is about **230 ms** away per round trip, and a page needs dozens of files. Every user in the world also hits your one origin for every image.
+
+Users far away get a slow site, and the origin pays for all of the bandwidth.
+## 2
+::title Edges near the users
+::text
+A **CDN** runs hundreds of **edge servers** (points of presence) around the world. DNS sends each user to a nearby edge. If the edge has the file, it answers immediately: a **cache hit**.
+
+On a **miss**, the edge fetches the file from the origin once, stores it, and serves everyone nearby from then on.
+::key A CDN is a cache that lives close to users. It cuts latency and takes most of the load and bandwidth off your origin.
+## 3
+::title Lab: tune the CDN
+::text
+Measure from Hanoi with the CDN on and off. Then lower the hit ratio: at 50% the CDN still helps, but the origin takes half the traffic again.
+
+Measure from Ohio, next to the origin: the CDN barely changes latency there, but still saves origin load.
+::lab.title CDN settings
+::lab.on CDN enabled
+::lab.hit Edge hit ratio
+::lab.reg Measure from
+::lab.reg.asia Hanoi
+::lab.reg.eu Berlin
+::lab.reg.us Ohio
+## 4
+::title What to put on a CDN
+::text
+Anything that is the **same for many users** and changes rarely is perfect for a CDN: static assets, video, downloads.
+
+Modern CDNs can also cache API responses briefly, run code at the edge, terminate TLS near the user, and absorb DDoS attacks before they reach you.
+::note1.title Great fit
+::note1.text
+images, CSS, JS, fonts
+video segments (streaming)
+software downloads, game patches
+whole static sites
+::note2.title Careful
+::note2.text
+personalised HTML, API calls
+(only with short TTLs / edge logic)
+@@ cdn-caching-rules
+::metrics hit=Edge hit ratio | stale=Users on old version | origin=Origin load
+## 1
+::title The origin decides with headers
+::text
+The origin tells caches what to do using the **Cache-Control** header. **max-age=3600** means "anyone may keep this for an hour". **no-store** means "never cache".
+
+The longer the max-age, the higher the hit ratio, and the longer a changed file can stay stale.
+::note1.text Cache-Control: public, max-age=3600
+## 2
+::title Lab: ship version 2
+::text
+Pick **max-age=1 day, same filename**, then deploy v2. Users stay on the old code. Purging the CDN helps, but browsers keep their own cached copy.
+
+Now pick **versioned name** and deploy. The new build has a new file name, so there is nothing stale to fight.
+::key **Fingerprint static files and cache them for a year.** Keep HTML short-lived so it can point to the newest file names.
+::lab.title Caching policy
+::lab.pol Policy for app.js
+::lab.pol.nostore no-store (never cache)
+::lab.pol.short max-age=60, same filename
+::lab.pol.long max-age=1 day, same filename
+::lab.pol.ver max-age=1 year + versioned name app.3f9a.js
+::lab.dep 🚀 Deploy v2
+::lab.purge 🧹 Purge CDN cache
+## 3
+::title Invalidation, push vs pull, security
+::text
+**Invalidation** (purging) tells edges to drop a file; use it for emergencies, not every deploy. **Cache tags** let you purge groups of objects at once.
+
+Most CDNs are **pull**: they fetch on demand. **Push** CDNs suit large files you upload once. Turn on HTTPS at the edge, restrict who can reach the origin directly, and monitor hit ratio and error rates.
+::note1.title Pull CDN
+::note1.text
+edge fetches from origin on a miss
+easy, the default
+::note2.title Push CDN
+::note2.text
+you upload files to the CDN
+for big, rare files (video, installers)
+@@ quiz
+::q What happens on a CDN cache miss?
+::o The user gets an error || The edge fetches the file from the origin, stores it, then serves it || The browser retries later || DNS changes
+::e Misses go to the origin once; nearby users then get hits.
+::q Best way to cache JavaScript bundles?
+::o no-store || max-age=60 with the same name || Long max-age with a content hash in the file name || Purge after every request
+::e A new build gets a new file name, so you can cache forever with no staleness.
+::q For which user does a US-hosted site gain the least latency from a CDN?
+::o A user in Hanoi || A user in Berlin || A user next to the origin in the US || All gain equally
+::e The CDN shortens the distance; a user already near the origin saves little latency (but origin load still drops).
+::q Which is a poor fit for long CDN caching?
+::o Product images || Fonts || A personalised account page || Video segments
+::e Personalised content differs per user; caching it widely risks showing one user another’s data.

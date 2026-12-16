@@ -1,0 +1,217 @@
+@@ request-travels
+::metrics dns=DNS lookup | conn=TCP + TLS setup | srv=Server work | total=Total time
+## 1
+::title You press Enter
+::text
+You type **shop.example.com** and press Enter. Before a single byte of the page arrives, your browser must find the server, open a connection, secure it, ask for the page and wait while the server does its work.
+
+Each of those is a separate trip across the network. Let's watch them one by one.
+::key Most of the time in a web request is spent **waiting for the network**, not computing.
+::note1.title The question
+::note1.text
+Browser knows a name:
+  shop.example.com
+Computers route by IP address.
+First: find the address.
+## 2
+::title DNS: name to address
+::text
+The browser asks a **DNS resolver**: "what is the IP address for shop.example.com?" The resolver may ask other DNS servers (root, .com, the domain's own) and then caches the answer for its **TTL**.
+
+On a cold lookup this can take tens of milliseconds. When the answer is cached on your machine, it takes no time at all.
+::key DNS is a giant, cached, distributed phone book. The TTL decides how long a stale answer may live.
+::note1.title DNS answer
+::note1.text
+shop.example.com
+  → 93.184.216.34  (TTL 300s)
+## 3
+::title TCP: open a connection
+::text
+With the address in hand, the browser opens a **TCP connection**: a three-way handshake (SYN, SYN-ACK, ACK). It costs one full **round trip** (RTT) before any data can be sent.
+
+If the server is far away, say 150 ms RTT across an ocean, this alone is 150 ms.
+::note1.text SYN → SYN-ACK → ACK   (1 round trip)
+## 4
+::title TLS: make it private
+::text
+For HTTPS, the two sides then run a **TLS handshake**: agree on keys and check the server's certificate. TLS 1.3 needs one extra round trip (older TLS needed two).
+
+Now the connection is encrypted and the browser can finally send its request.
+::key Before the first byte of HTTP, a new HTTPS connection already costs **about 2 round trips**.
+::note1.text TLS 1.3: keys agreed in 1 more round trip
+## 5
+::title HTTP: ask and wait
+::text
+The browser sends **GET /**. The web server runs code, queries a **database**, builds the HTML and sends it back. That is one more round trip plus the server's own work.
+
+Then the browser parses the HTML and finds more files (CSS, JS, images), and repeats much of this for each, often over the same connection.
+## 6
+::title Lab: where does the time go?
+::text
+Drag the **round-trip time** up to 150 ms (a user on another continent) and watch the total. Then turn on **DNS cached** and **reuse connection**.
+
+Notice how often the network, not the server, is the biggest slice.
+::key To make things fast for far-away users: **fewer round trips** (keep-alive, HTTP/2 and 3) and **shorter round trips** (a CDN close to them).
+::lab.title Change the network
+::lab.rtt Round-trip time (distance)
+::lab.srv Server work
+::lab.dnsCached DNS answer already cached
+::lab.reuse Reuse an open connection (keep-alive)
+@@ latency-throughput
+::metrics tput=Throughput | util=Utilization | p50=p50 latency | p99=p99 latency
+## 1
+::title Two different speeds
+::text
+**Latency** is how long one request takes. **Throughput** is how many requests the system finishes per second.
+
+A highway is a good picture: latency is the travel time for one car, throughput is cars per hour. Adding lanes raises throughput without making any single car faster.
+::note1.text
+Latency    = time for ONE request
+Throughput = requests finished per second
+## 2
+::title Averages hide the pain
+::text
+Sort all request times and read off positions: **p50** is the middle, **p99** is the time that 99% of requests beat.
+
+The average can look healthy while 1 in 100 users waits seconds. A page that makes 50 backend calls will hit the slow p99 on **most** page loads.
+::key Set goals on percentiles: "p99 under 200 ms", not "average under 50 ms".
+::note1.title 1,000 requests sorted by time
+::note1.text
+p50 (median)  20 ms   half are faster
+p90            30 ms
+p99           150 ms   1 in 100 is slower
+average        26 ms   looks fine!
+## 3
+::title Queues: where waiting comes from
+::text
+A server can only work on so much at once. When requests arrive faster than it can finish them, they wait in a **queue**. Time in the queue is added to latency.
+
+The key number is **utilization**: how much of the time the server is busy. At 50% it rarely makes anyone wait. At 95% almost everyone waits.
+## 4
+::title Lab: push the load
+::text
+Slide the load from 25 to 45 requests per second on one server. Utilization goes from 50% to 90%, but p99 goes up roughly **five times**.
+
+Then add a second server and watch latency fall back, even at the same load.
+::key Plan to run servers at **50–70% utilization**. The last 20% of capacity costs a huge amount of latency.
+::lab.title Load a 20 ms server
+::lab.rate Incoming requests
+::lab.servers Servers
+## 5
+::title Little's Law
+::text
+One simple formula connects all of this: the number of requests **in flight** equals the arrival rate times how long each one takes.
+
+At 2,000 requests per second and 100 ms each, there are 200 requests in progress at any moment. That tells you how many threads, connections or workers you need.
+::key If latency doubles, the number of in-flight requests doubles too. Slow dependencies quietly eat your connection pools.
+::note1.title Little's Law
+::note1.text
+in-flight = arrival rate × time in system
+   L    =      λ       ×      W
+2,000 req/s × 0.1 s = 200 requests in flight
+@@ design-method
+::metrics stage=Stage | risk=Biggest risk
+## 1
+::title 1. Requirements
+::text
+Start by asking questions. **Functional requirements** are the features. **Non-functional requirements** are the qualities: scale, latency, availability, durability, cost.
+
+Write down what is **out of scope** too. A design for "everything" is a design for nothing.
+::key The non-functional requirements decide the architecture. "10 users" and "10 million users" are different designs with the same features.
+::note1.title Functional: what it does
+::note1.text
+- upload a photo
+- see photos from friends
+- like a photo
+::note2.title Non-functional: how well
+::note2.text
+- 10M daily users
+- feed loads < 300 ms
+- 99.9% available
+- photos never lost
+::note3.title Out of scope (say it!)
+::note3.text video, ads, search
+## 2
+::title 2. Estimate
+::text
+Turn the requirements into rough numbers: requests per second, storage per day, bandwidth. You only need the right **order of magnitude**.
+
+These numbers tell you what matters. Here, 40 TB per day says storage is a big deal, and 100 reads per write says reads must be cheap.
+::note1.title Napkin math
+::note1.text
+10M users × 2 uploads/day = 20M/day
+20M / 86,400 s ≈ 230 uploads/s (peak ~700)
+20M × 2 MB = 40 TB of new photos per day
+reads ≈ 100× writes → ~25K reads/s
+## 3
+::title 3. API
+::text
+Define how clients talk to the system. A handful of endpoints, their inputs and outputs. This forces you to name the core actions and data.
+
+Notice the feed uses a **cursor**, not page numbers. Small API decisions like this matter later at scale.
+::note1.title API
+::note1.text
+POST /photos            → { photoId }
+GET  /feed?cursor=...   → [photos]
+POST /photos/{id}/like
+
+auth: bearer token on every call
+## 4
+::title 4. Data model
+::text
+Decide what you store and how it relates. Think about the **access patterns**: "photos by owner, newest first" means an index on (owner_id, created_at).
+
+Big blobs like images don't belong in the database. Store a **URL** pointing to object storage.
+::note1.title Tables
+::note1.text
+users   (id, name, ...)
+photos  (id, owner_id, url, created_at)
+follows (follower_id, followee_id)
+likes   (photo_id, user_id)
+## 5
+::title 5. High-level design
+::text
+Draw the boxes: clients, a load balancer, app servers, a database. Walk one request through it end to end.
+
+This is the first draft. Now we check it against three principles that every scalable system follows.
+## 6
+::title Principle: no single point of failure
+::text
+If the only app server dies, everyone gets errors. Any part whose failure takes the whole system down is a **single point of failure (SPOF)**.
+
+The fix is **redundancy**: run at least two of everything important, so one can fail while the other keeps serving.
+## 7
+::title Add redundancy
+::text
+With two app servers behind the load balancer, one can crash and traffic flows to the other. Health checks stop sending traffic to the dead one.
+
+But look at the database: every request still goes to the one database.
+## 8
+::title Principle: no bottleneck
+::text
+As traffic grows, adding app servers stops helping because they all wait on the same database. The slowest shared part sets the ceiling for the whole system: a **bottleneck**.
+
+Find the bottleneck, then add capacity there: caches, read replicas, sharding. We'll learn each in later modules.
+## 9
+::title Principle: single responsibility
+::text
+Each component should do **one job well**. Uploads are rare and heavy, reads are constant and light, so split them: an upload service writing to object storage, a read service using read replicas.
+
+Now each part can scale, fail and be changed on its own.
+::key Requirements → estimates → API → data model → high-level design → find the SPOF and the bottleneck → scale. Repeat.
+@@ quiz
+::q A new HTTPS connection to a server 100 ms away (RTT) needs roughly how long before the first HTTP response can start arriving?
+::o About 100 ms || About 300 ms || About 10 ms || About 1 second
+::e TCP handshake (1 RTT) + TLS 1.3 (1 RTT) + the HTTP request itself (1 RTT) ≈ 3 round trips ≈ 300 ms, before counting server work.
+::q Your average latency is 40 ms but users complain the app feels slow. What should you look at first?
+::o The median || The p99 latency || CPU temperature || The number of servers
+::e Averages hide the slow tail. p99 tells you what 1 in 100 requests experiences, and pages that make many calls hit that tail on almost every load.
+::q A server runs at 95% utilization. What happens to latency compared with 50%?
+::o About the same || Slightly higher, maybe 10% || Many times higher, because queues build up || Lower, because caches are warm
+::e Queueing delay grows like 1/(1 − utilization). Going from 50% to 95% makes the average wait about 10× longer.
+::q Which is a non-functional requirement?
+::o Users can like a photo || The feed loads in under 300 ms || Users can follow each other || Photos have captions
+::e Non-functional requirements describe qualities: latency, availability, scale, durability. They shape the architecture most.
+::q By Little's Law, 1,000 req/s at 200 ms each means how many requests are in flight?
+::o 5 || 200 || 1,000 || 200,000
+::e L = λ × W = 1,000 × 0.2 s = 200 requests in flight at any moment.

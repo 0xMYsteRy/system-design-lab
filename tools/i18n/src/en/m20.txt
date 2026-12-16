@@ -1,0 +1,74 @@
+@@ multi-region
+::metrics mode=Setup | lat=Latency (Asia users) | outage=If one region dies | data=Data
+## 1
+::title One region
+::text
+Everything runs in one region in Virginia. Users in Asia pay ~230 ms per round trip, and if the region has a major outage (it happens every few years for every cloud), you're fully down.
+
+Multiple **availability zones** protect against a datacenter failure. Multiple **regions** protect against a regional one and bring you closer to users.
+## 2
+::title Lab: second region
+::text
+Try the three modes, then take us-east down in each. **Active-passive** is simple but slow for Asia and needs a failover. **Active-active reads** serve reads locally while writes go to one leader. **Active-active writes** are fastest everywhere but bring write conflicts.
+
+A popular trick: give each user a **home region** and keep their writes there, so conflicts can't happen.
+::key Multi-region is mostly a data problem. Decide where each piece of data is written, and what happens when regions can’t talk.
+::lab.title Multi-region setup
+::lab.m Mode
+::lab.m.ap Active-passive (Asia region is standby)
+::lab.m.rr Active-active reads, writes to US
+::lab.m.aa Active-active reads + writes
+::lab.kill us-east goes down
+## 3
+::title Data residency
+::text
+Laws like GDPR and some national rules require certain personal data to stay in a country or region. Then you **partition by geography**: each region owns its users' data, and only anonymised or aggregated data is shared.
+
+This also limits blast radius: an outage in one region affects only its users.
+@@ disaster-recovery
+::metrics s=Strategy | rpo=RPO (data lost) | rto=RTO (downtime) | cost=Cost
+## 1
+::title Two numbers
+::text
+**RPO** is how much recent data you can afford to lose (the age of your last good copy). **RTO** is how long recovery may take. A payments system may need RPO ≈ 0 and RTO of minutes; an internal wiki can tolerate a day of each.
+
+Smaller numbers cost more. The business sets them; engineering picks a strategy that meets them.
+::note1.title Define before the disaster
+::note1.text
+RPO  recovery point objective
+     how much data may be lost
+RTO  recovery time objective
+     how long you may be down
+## 2
+::title Lab: four strategies
+::text
+**Backup & restore**: cheapest, slowest. **Pilot light**: data replicated, servers off until needed. **Warm standby**: a small copy of everything running, scaled up on failover. **Active-active**: both regions serve traffic all the time.
+
+Destroy the primary region under each and compare RPO, RTO and cost.
+::key An untested recovery plan is a hope, not a plan. Run regular restore drills and game days.
+::lab.title DR strategy
+::lab.s Strategy
+::lab.s.backup Backup & restore
+::lab.s.pilot Pilot light
+::lab.s.warm Warm standby
+::lab.s.aa Active-active
+::lab.x Primary region destroyed
+## 3
+::title Backups are not replication
+::text
+Replication copies **everything**, including mistakes: an accidental `DROP TABLE` or ransomware encryption reaches the replica in milliseconds. Only **point-in-time backups**, stored separately and immutably (ideally in another account and region), protect against that.
+
+Follow 3-2-1: three copies, two media, one off-site. And test restores.
+@@ quiz
+::q Main difficulty of active-active writes across regions?
+::o DNS cost || Conflicting writes to the same data in two regions || TLS certificates || Too few servers
+::e Both regions accept writes, so concurrent updates must be merged or avoided (home regions, CRDTs).
+::q RPO measures…
+::o How long recovery takes || How much recent data can be lost || Requests per operation || Replica count
+::e Recovery Point Objective: how far back your last good copy is.
+::q An engineer accidentally drops a table. What saves you?
+::o Synchronous replication || A read replica || A point-in-time backup || A CDN
+::e Replication copies the drop; backups keep earlier versions.
+::q Cheapest DR strategy with the longest recovery?
+::o Active-active || Warm standby || Pilot light || Backup & restore
+::e You rebuild everything from backups, which can take hours or days.

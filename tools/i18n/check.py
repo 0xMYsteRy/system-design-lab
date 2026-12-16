@@ -1,4 +1,5 @@
-import sys; sys.path.insert(0,'/home/claude/i18n_src')
+"""Compare the structure of src/vi/mXX.txt with src/en/mXX.txt.  Usage: python3 tools/i18n/check.py m01 m02 ..."""
+import os, sys; HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from gen import parse_content
 def keys(L):
     out=set()
@@ -12,7 +13,7 @@ def keys(L):
                 else: out.add((lid,i+1,k))
     return out
 for mid in sys.argv[1:]:
-    en,qe=parse_content(f'/home/claude/i18n_src/en/{mid}.txt'); vi,qv=parse_content(f'/home/claude/i18n_src/vi/{mid}.txt')
+    en,qe=parse_content(os.path.join(HERE, 'src', 'en', f'{mid}.txt')); vi,qv=parse_content(os.path.join(HERE, 'src', 'vi', f'{mid}.txt'))
     a,b=keys(en),keys(vi)
     miss=sorted(a-b,key=str); extra=sorted(b-a,key=str)
     qbad=[i+1 for i,(x,y) in enumerate(zip(qe,qv)) if len(x.get('o',[]))!=len(y.get('o',[])) or set(x)!=set(y)]

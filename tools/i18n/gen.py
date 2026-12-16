@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""Build js/i18n/vi/mXX.js from index_vi.txt (titles) and vi/mXX.txt (lesson content)."""
+"""Build js/i18n/vi/mXX.js from src/index_vi.txt (titles) and src/vi/mXX.txt (lesson content).
+
+Usage: python3 tools/i18n/gen.py [m01 m02 ...]
+"""
 import json, re, sys, os
 
-ROOT = '/home/claude/i18n_src'
-OUT = '/home/claude/system-design-lab/js/i18n/vi'
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.join(HERE, 'src')
+OUT = os.path.join(HERE, '..', '..', 'js', 'i18n', 'vi')
 J = lambda s: json.dumps(s, ensure_ascii=False)
 
 

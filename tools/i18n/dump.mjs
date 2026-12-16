@@ -1,6 +1,7 @@
 // Dump translatable lesson content of one module in the ::field format.
+// Usage: node tools/i18n/dump.mjs m01 > tools/i18n/src/en/m01.txt
 const id = process.argv[2];
-const { MODULES } = await import('/home/claude/system-design-lab/js/curriculum.js');
+const { MODULES } = await import(new URL('../../js/curriculum.js', import.meta.url));
 const M = MODULES.find((m) => m.id === id);
 const out = [];
 const f = (k, v) => { if (v == null || v === '') return; out.push(String(v).includes('\n') ? `::${k}\n${v}` : `::${k} ${v}`); };

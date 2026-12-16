@@ -1,4 +1,5 @@
 import { pct, table, grade, bytes } from '../util.js';
+import { tx } from '../i18n.js';
 
 const types = {
   id: 'storage-types',
@@ -104,7 +105,7 @@ const raid = {
             set, state,
             flows: DISKS.map((d, i) => ['ctl', d, failed[i] ? 'fail' : 'write', { rate: 0.6 }]),
             m: { lvl: L.name, cap: [(16 * L.usable) + ' TB', L.usable < 0.5 ? 'warn' : 'good'], tol: String(L.tol) + (v.lv === 10 ? ' (1 per mirror pair)' : ''), state: ok ? (nf ? ['Degraded: rebuild now', 'warn'] : ['Healthy', 'good']) : ['Array lost', 'bad'] },
-            out: table([['Read speed', L.read], ['Write speed', L.write], ['Usable', pct(L.usable)]]),
+            out: table([[tx('Read speed', 'Tốc độ đọc'), L.read], [tx('Write speed', 'Tốc độ ghi'), tx(L.write, { 'slower (parity)': 'chậm hơn (parity)', slowest: 'chậm nhất' }[L.write])], [tx('Usable', 'Dùng được'), pct(L.usable)]]),
           };
         },
       },

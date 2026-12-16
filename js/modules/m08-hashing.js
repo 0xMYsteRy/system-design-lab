@@ -1,4 +1,5 @@
 import { pct, table, grade, hash32 } from '../util.js';
+import { tx } from '../i18n.js';
 
 const KEYS = Array.from({ length: 3000 }, (_, i) => 'user:' + i);
 function moved(n1, n2) {
@@ -46,7 +47,7 @@ Keys spread evenly and each key always lands on the same server, as long as N ne
             flows: [['k', 'f', 'req'], ...ids.map((s) => ['f', s, 'req', { rate: 0.4 }]), ...(v.add ? ids.map((s) => [s, 'db', 'miss', { rate: mv * 1.2 }]) : [])],
             set: { f: { label: `hash % ${n2}` } },
             m: { n: String(n2), moved: [pct(mv), grade(mv, 0.3, 0.6)], hit: v.add ? [pct(0.95 * (1 - mv)), 'bad'] : ['95%', 'good'] },
-            out: v.add ? `Going from ${v.from} to ${n2} servers moves <b>${pct(mv)}</b> of keys. For an ideal scheme only <b>${pct(1 / n2)}</b> would need to move.` : '',
+            out: v.add ? tx(`Going from ${v.from} to ${n2} servers moves <b>${pct(mv)}</b> of keys. For an ideal scheme only <b>${pct(1 / n2)}</b> would need to move.`, `Đi từ ${v.from} lên ${n2} server làm <b>${pct(mv)}</b> số key đổi chỗ. Với cách lý tưởng chỉ <b>${pct(1 / n2)}</b> cần dời.`) : '',
           };
         },
       },
@@ -162,7 +163,7 @@ On average only **1/N** of keys move: the minimum possible. Removing a server ha
           return {
             show: p.show, nodes: p.nodes, set: p.set, flows: p.flows, state: p.state,
             m: { n: String(p.alive), vn: String(v.vn), max: [pct(p.maxShare), grade(p.maxShare * p.alive, 1.4, 1.9)], moved: p.movedShare == null ? '—' : [pct(p.movedShare), grade(p.movedShare, 0.3, 0.6)] },
-            out: table([['Ideal share per server', pct(1 / p.alive)], ['Busiest server', pct(p.maxShare)], ['Keys moved by the change', p.movedShare == null ? '—' : pct(p.movedShare)]]),
+            out: table([[tx('Ideal share per server', 'Phần lý tưởng mỗi server'), pct(1 / p.alive)], [tx('Busiest server', 'Server bận nhất'), pct(p.maxShare)], [tx('Keys moved by the change', 'Key bị dời do thay đổi'), p.movedShare == null ? '—' : pct(p.movedShare)]]),
           };
         },
       },

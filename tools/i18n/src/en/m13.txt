@@ -1,0 +1,122 @@
+@@ authentication
+::metrics kind=Method | revoke=Revoking access | lookup=Per-request cost
+## 1
+::title Passwords: never store them
+::text
+**Authentication** answers "who are you?". If you handle passwords, store only a **slow, salted hash** (bcrypt, scrypt or Argon2), never the password itself and never a fast hash like SHA-256.
+
+Add rate limiting on login, breach-password checks and **multi-factor authentication**. Better still, let a dedicated identity provider handle it.
+::note1.title Store this, not the password
+::note1.text
+$2b$12$Qx…  (bcrypt / argon2id)
+slow on purpose + unique salt
++ MFA for anything important
+## 2
+::title Lab: sessions, JWT or OAuth
+::text
+After login, every request must carry proof. A **session cookie** holds a random ID that the server looks up. A **JWT** holds signed claims that any server can verify alone. **OAuth 2.0 / OpenID Connect** hands the login to a provider like Google.
+
+Cookies should be **HttpOnly, Secure, SameSite**. Never put JWTs in localStorage if you can avoid it: XSS can steal them.
+::key Authentication = who you are. Authorization (next lesson) = what you may do. Don’t mix them up.
+::lab.title After login, the user proves identity with…
+::lab.k Method
+::lab.k.session Server sessions
+::lab.k.jwt JWT access token
+::lab.k.oauth OAuth 2.0 / OIDC login
+@@ authorization
+::metrics req=Request | res=Result
+## 1
+::title Lab: change one number
+::text
+Mallory is logged in to her own company account. She changes the URL from /invoices/2210 to /invoices/1043 and reads Acme's invoice, because the API only checked that she was logged in.
+
+Turn on the ownership check. Every request that touches an object must check the caller may access **that** object.
+::key Being logged in is not permission. Check authorization on every object, on the server, every time.
+::lab.title The API
+::lab.check API checks the invoice belongs to the caller’s company
+## 2
+::title RBAC and ABAC
+::text
+**RBAC** (role-based) gives users roles, and roles get permissions: simple and auditable. **ABAC** (attribute-based) evaluates rules over attributes of user, resource and context: flexible for multi-tenant apps.
+
+Centralise policies (OPA, Cedar, a shared library) instead of scattering `if` checks. Apply **least privilege** to people, services and API keys alike.
+::note1.title Two models
+::note1.text
+RBAC: role “accountant” → read invoices
+ABAC: allow if user.org == invoice.org
+      AND time in office hours
+@@ encryption-secrets
+::metrics topic=Topic | use=Used for
+## 1
+::title Symmetric, asymmetric, hashing
+::text
+**Symmetric** encryption uses one secret key: fast, used for nearly all data. **Asymmetric** encryption uses a key pair: anyone can encrypt with the public key, only the private key can decrypt, and signatures prove who sent something.
+
+**Hashing** is one-way: it proves data wasn't changed (integrity), and with slow salted hashes it protects passwords.
+::note1.title Symmetric (AES)
+::note1.text
+one shared key locks + unlocks
+fast; for bulk data
+problem: how to share the key?
+::note2.title Asymmetric (RSA, ECC)
+::note2.text
+public key encrypts / verifies
+private key decrypts / signs
+slow; for key exchange + signatures
+::note3.title Hashing (SHA-256)
+::note3.text
+one-way fingerprint
+same input → same hash
+checks integrity; not encryption
+## 2
+::title TLS and certificates
+::text
+HTTPS combines both: during the handshake the server presents a **certificate** (its public key, signed by a **certificate authority** your browser already trusts). Asymmetric crypto agrees a session key; then fast symmetric encryption protects the traffic.
+
+The CA's signature is what stops an attacker from pretending to be shop.com. Automate certificate renewal; expired certificates are a classic outage.
+## 3
+::title At rest, KMS and secrets
+::text
+Encrypt disks, databases and backups **at rest**. A **KMS** holds master keys in hardware and never reveals them; it wraps the data keys that do the actual encryption (envelope encryption).
+
+Passwords and API keys belong in a **secrets manager** (Vault, AWS Secrets Manager), fetched at runtime with short-lived credentials, never in code, Git or container images.
+::key Encrypt in transit (TLS) and at rest (KMS). Keep secrets out of code, rotate them, and audit who reads them.
+@@ common-attacks
+::metrics att=Attack | res=Outcome
+## 1
+::title Lab: attack and defend
+::text Pick each attack with the defence off, then on. **SQL injection** abuses string-built queries. **XSS** injects script into pages other users view. **CSRF** tricks a logged-in browser into sending a request. **DDoS** simply overwhelms you.
+::lab.title Scenario
+::lab.a Attack
+::lab.a.xss Cross-site scripting (XSS)
+::lab.a.sqli SQL injection
+::lab.a.csrf Cross-site request forgery (CSRF)
+::lab.a.ddos DDoS
+::lab.d Defence enabled
+## 2
+::title Defence in depth
+::text
+No single control is enough. Layer them: edge filtering, authentication, authorization on every object, input validation, parameterised queries, output escaping, encryption, least privilege for every service, **audit logs**, and regular security updates.
+
+If one layer fails, the next one still stands.
+::key Assume every layer can be breached and make sure the next one limits the damage.
+::note1.title Security habits
+::note1.text
+least privilege · validate input · encrypt data
+audit logging · patch dependencies · secrets out of code
+@@ quiz
+::q How should passwords be stored?
+::o Encrypted with AES || Hashed with SHA-256 || Hashed with a slow, salted algorithm like bcrypt or Argon2 || In plain text behind a firewall
+::e Slow salted hashes make stolen hashes very expensive to crack.
+::q A user changes /orders/501 to /orders/502 and sees someone else’s order. This is…
+::o XSS || CSRF || IDOR / broken object-level authorization || DDoS
+::e The API didn’t check that the object belongs to the caller.
+::q Main drawback of long-lived JWTs?
+::o They are slow to verify || They are hard to revoke before they expire || They need a database lookup || They can’t hold a user ID
+::e A stateless token stays valid until expiry; keep them short-lived with refresh tokens.
+::q The defence against SQL injection is…
+::o A CDN || Parameterised queries || Longer passwords || HTTPS
+::e Parameters keep data separate from SQL code.
+::q Where should a database password live?
+::o In the Git repo || In a secrets manager, fetched at runtime || In the Docker image || In a code comment
+::e Secrets managers control access, rotation and auditing.

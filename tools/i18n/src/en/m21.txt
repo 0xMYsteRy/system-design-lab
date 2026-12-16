@@ -1,0 +1,81 @@
+@@ cells-shuffle-sharding
+::metrics mode=Design | hit=Customers affected
+## 1
+::title One big fleet
+::text
+All customers share one fleet. One customer starts sending a request that crashes servers, or a bad config push goes out. Every customer is affected at once.
+
+The **blast radius** of any failure is the whole system. At large scale, that's unacceptable.
+## 2
+::title Lab: cells and shuffle sharding
+::text
+**Cells**: split the system into several complete, independent copies, each serving a fixed slice of customers. A failure, a bad deploy or a poison customer is contained in one cell.
+
+**Shuffle sharding** goes further: each customer gets a random small combination of workers. Two customers rarely share the exact same combination, so one bad customer harms almost no one else.
+::key At scale, design for small blast radius: cells, shuffle sharding, and deploying to one cell at a time.
+::lab.title Isolation design
+::lab.m Design
+::lab.m.cells Cells: each customer in 1 of 3 cells (2 workers each)
+::lab.m.shuffle Shuffle sharding: each customer gets 2 random workers of 6
+@@ tail-latency
+::metrics fan=Fan-out | pslow=Requests hitting a slow server | p99=User p99
+## 1
+::title Lab: fan-out and hedging
+::text
+Each leaf server answers in 10 ms, but 1% of the time takes a full second (GC pause, noisy neighbour). One server: users rarely notice. A search that asks **100** servers waits for the slowest, so **63%** of user requests are slow.
+
+Turn on **hedged requests**: if a shard hasn't answered by its p95, send the same request to a replica and use whichever answers first.
+::key At large fan-out, every server’s p99 becomes the user’s median. Tame the tail, don’t just tune the average.
+::lab.title Fan-out
+::lab.n Servers each request touches
+::lab.hedge Hedged requests (resend to a replica after p95)
+## 2
+::title More tail tricks
+::text
+Search engines often return **good-enough** results: if 2 of 100 shards are late, answer without them. **Tied requests** send to two replicas at once and cancel the loser. Keep background work (compaction, batch jobs) off latency-critical machines, and reduce fan-out where you can.
+
+This thinking comes from Google's "The Tail at Scale" paper, required reading for staff-level design.
+::note1.title Tail-taming toolbox
+::note1.text
+hedged / tied requests
+fewer fan-out hops (bigger shards)
+good-enough results: skip stragglers
+separate queues for slow work
+prioritise interactive traffic
+@@ llm-serving
+::metrics batch=Batch size | tput=Tokens / s per GPU | ttft=Time to first token | cost=Cost per 1M tokens
+## 1
+::title Different from a normal API
+::text
+An LLM request can take seconds and generates output **token by token**, streamed back to the user. It runs on expensive GPUs whose memory holds the model weights plus a **KV cache** for every active conversation.
+
+So the design goals shift: maximise GPU utilisation, stream tokens fast, and rate-limit by **tokens**, not requests.
+## 2
+::title Lab: batching
+::text
+GPUs are fast at matrix maths but generation is limited by reading the weights from memory. Serving many requests in the same **batch** reuses each read for many users. **Continuous batching** adds and removes requests from the batch every step.
+
+Raise the batch size and watch throughput and cost improve, then raise context length until the **KV cache** runs out of memory.
+::key LLM serving is a memory problem: weights + KV cache must fit on the GPU. Batching trades a little latency for a lot of throughput.
+::lab.title Scheduler
+::lab.b Requests batched together per GPU
+::lab.ctx Average context length
+## 3
+::title RAG: answers from your data
+::text
+**Retrieval-augmented generation**: turn the question into an embedding, find the most similar chunks of your documents in a **vector database**, and put them in the prompt. The model answers from your data without retraining, and can cite sources.
+
+Around it sit the usual system design pieces: caching of repeated prompts, queues for long jobs, per-tenant token quotas, and evaluation and monitoring of answer quality.
+@@ quiz
+::q What is the main goal of a cell-based architecture?
+::o Lower latency || Limiting the blast radius of failures and bad deploys || Fewer servers || Simpler code
+::e Independent cells contain failures to a slice of customers.
+::q Each server is slow 1% of the time. A request touching 100 servers is slow about…
+::o 1% of the time || 10% of the time || 63% of the time || 100% of the time
+::e 1 − 0.99^100 ≈ 0.63.
+::q What does a hedged request do?
+::o Retries after a timeout of 30 s || Sends a duplicate to another replica if the first is slow, using the first answer || Caches the request || Drops slow requests
+::e It cuts the tail at the cost of a few percent extra load.
+::q Why does continuous batching raise LLM throughput?
+::o It skips tokens || Each pass over the model weights serves many requests at once || It uses CPUs || It shortens prompts
+::e Generation is memory-bandwidth bound; batching shares weight reads across users.

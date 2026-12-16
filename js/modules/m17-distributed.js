@@ -1,4 +1,5 @@
 import { table, grade, ms } from '../util.js';
+import { tx as tl } from '../i18n.js';
 
 const NODES5 = ['n1', 'n2', 'n3', 'n4', 'n5'];
 const P5 = [[50, 14], [84, 40], [70, 86], [30, 86], [16, 40]];
@@ -52,7 +53,7 @@ Followers that stop hearing heartbeats assume the leader is dead.`,
           return {
             show: ids, state, set, flows,
             m: { leader: leader ? 'Node ' + leader.slice(1) : ['None', 'bad'], term: v.kl ? '4' : '3', quorum: `${alive.length} alive / ${maj} needed`, writes: ok ? ['Accepted', 'good'] : ['Rejected: no majority', 'bad'] },
-            out: v.size === 5 ? 'A 5-node cluster tolerates 2 failures. A 3-node cluster tolerates 1. Even sizes add cost without adding tolerance.' : 'A 3-node cluster tolerates 1 failure.',
+            out: v.size === 5 ? tl('A 5-node cluster tolerates 2 failures. A 3-node cluster tolerates 1. Even sizes add cost without adding tolerance.', 'Cụm 5 node chịu được 2 node hỏng. Cụm 3 node chịu được 1. Kích thước chẵn tốn thêm tiền mà không tăng khả năng chịu lỗi.') : tl('A 3-node cluster tolerates 1 failure.', 'Cụm 3 node chịu được 1 node hỏng.'),
           };
         },
       },
@@ -119,7 +120,7 @@ It's atomic, but if the coordinator crashes after "prepare", participants sit ho
             else m[s] = 'Not attempted';
           });
           m.res = failIdx < 99 ? ['Rolled back cleanly', 'good'] : ['Trip booked', 'good'];
-          return { flows, state: st, m, out: 'Each step has a <b>compensating action</b> (cancel flight, cancel hotel). On failure, the orchestrator runs compensations for completed steps in reverse order.' };
+          return { flows, state: st, m, out: tl('Each step has a <b>compensating action</b> (cancel flight, cancel hotel). On failure, the orchestrator runs compensations for completed steps in reverse order.', 'Mỗi bước có một <b>hành động bù trừ</b> (hủy vé máy bay, hủy khách sạn). Khi thất bại, bộ điều phối chạy các hành động bù trừ cho những bước đã xong theo thứ tự ngược lại.') };
         },
       },
       text: `A **saga** is a sequence of local transactions, each with a **compensating action** that semantically undoes it. Book flight → book hotel → book car. If the car fails, cancel the hotel, then cancel the flight.
@@ -168,7 +169,7 @@ const clocks = {
             state: { r: bad ? 'bad' : 'ok' },
             flows: [['a', 'r', 'write'], ['b', 'r', 'write']],
             m: { skew: [ms(v.skew), grade(v.skew, 50, 101)], winner: keeps, ok: bad ? ['Newer write lost', 'bad'] : ['Yes', 'good'] },
-            out: 'B really wrote first, but its clock is fast, so its timestamp is larger. Timestamps from different machines can’t reliably order events.',
+            out: tl('B really wrote first, but its clock is fast, so its timestamp is larger. Timestamps from different machines can’t reliably order events.', 'B thực sự ghi trước, nhưng đồng hồ của nó chạy nhanh nên timestamp lớn hơn. Timestamp từ các máy khác nhau không sắp thứ tự sự kiện đáng tin được.'),
           };
         },
       },

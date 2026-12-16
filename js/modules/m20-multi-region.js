@@ -1,4 +1,5 @@
 import { pct, table, grade } from '../util.js';
+import { tx } from '../i18n.js';
 
 const regions = {
   id: 'multi-region',
@@ -54,7 +55,7 @@ Multiple **availability zones** protect against a datacenter failure. Multiple *
           return {
             state: st, flows: f, set: { ud: { label: v.m === 'aa' ? 'DB (leader)' : 'DB primary' }, ad: { label: v.m === 'aa' ? 'DB (leader)' : v.kill && v.m !== 'aa' ? 'DB (promoted)' : 'DB replica' } },
             m: { mode: { ap: 'Active-passive', rr: 'Active-active reads', aa: 'Active-active writes' }[v.m], lat, outage, data },
-            out: { ap: 'Cheapest second region, but it sits idle and failover is a risky, rarely practised event.', rr: 'A common sweet spot: fast local reads everywhere, one place for writes.', aa: 'Fastest and most resilient, but two regions can update the same record. Needs CRDTs, last-write-wins, or partitioning users by home region.' }[v.m],
+            out: tx({ ap: 'Cheapest second region, but it sits idle and failover is a risky, rarely practised event.', rr: 'A common sweet spot: fast local reads everywhere, one place for writes.', aa: 'Fastest and most resilient, but two regions can update the same record. Needs CRDTs, last-write-wins, or partitioning users by home region.' }[v.m], { ap: 'Region thứ hai rẻ nhất, nhưng nó ngồi không và failover là sự kiện rủi ro, hiếm khi được diễn tập.', rr: 'Điểm cân bằng phổ biến: đọc tại chỗ nhanh ở mọi nơi, một chỗ duy nhất để ghi.', aa: 'Nhanh và bền bỉ nhất, nhưng hai region có thể cùng cập nhật một bản ghi. Cần CRDT, last-write-wins, hoặc chia người dùng theo region nhà.' }[v.m]),
           };
         },
       },

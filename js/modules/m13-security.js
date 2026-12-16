@@ -1,5 +1,11 @@
 import { table } from '../util.js';
+import { tx } from '../i18n.js';
 
+const AUTHN_VI = {
+  session: 'Server lưu session; cookie chỉ giữ một ID ngẫu nhiên. Dễ thu hồi (xóa session). Cần kho dùng chung khi scale ngang.',
+  jwt: 'Token có chữ ký chứa user ID và hạn dùng. Server nào cũng kiểm tra chữ ký mà không cần tra cứu. Khó thu hồi sớm: để chúng sống ngắn (5–15 phút) kèm refresh token.',
+  oauth: 'Người dùng đăng nhập ở identity provider; app của bạn nhận ID token (họ là ai) và access token. Bạn không lưu mật khẩu nào. Dùng authorization-code flow với PKCE.',
+};
 const AUTHN = {
   session: { name: 'Server sessions', show: ['u', 'app', 'ss'], flows: [['u', 'app', 'req', { edge: { label: 'cookie: sid=8f2…' } }], ['app', 'ss', 'read']], note: 'Server stores the session; the cookie holds only a random ID. Easy to revoke (delete the session). Needs a shared store when scaled out.', revoke: ['Instant', 'good'], lookup: ['Store lookup per request', 'warn'] },
   jwt: { name: 'JWT access token', show: ['u', 'app'], flows: [['u', 'app', 'req', { edge: { label: 'Authorization: Bearer eyJ…' } }]], note: 'A signed token carrying user ID and expiry. Any server verifies the signature without a lookup. Hard to revoke early: keep them short-lived (5–15 min) with refresh tokens.', revoke: ['Waits for expiry', 'warn'], lookup: ['None (verify signature)', 'good'] },
@@ -34,7 +40,7 @@ Add rate limiting on login, breach-password checks and **multi-factor authentica
       lab: {
         title: 'After login, the user proves identity with…',
         controls: [{ id: 'k', type: 'select', label: 'Method', options: Object.entries(AUTHN).map(([k, v]) => [k, v.name]), value: 'session' }],
-        run(v) { const A = AUTHN[v.k]; return { show: A.show, flows: A.flows, m: { kind: A.name, revoke: A.revoke, lookup: A.lookup }, out: A.note }; },
+        run(v) { const A = AUTHN[v.k]; return { show: A.show, flows: A.flows, m: { kind: A.name, revoke: A.revoke, lookup: A.lookup }, out: tx(A.note, AUTHN_VI[v.k]) }; },
       },
       text: `After login, every request must carry proof. A **session cookie** holds a random ID that the server looks up. A **JWT** holds signed claims that any server can verify alone. **OAuth 2.0 / OpenID Connect** hands the login to a provider like Google.
 
@@ -70,7 +76,7 @@ const authz = {
             flows: [['a', 'api', 'req', { rate: 0.6 }], ['api', 'a', 'res', { rate: 0.6 }], ['m', 'api', 'req', { rate: 0.8, edge: { label: 'GET /invoices/1043' } }], v.check ? ['api', 'm', 'fail', { rate: 0.8 }] : ['api', 'm', 'res', { rate: 0.8 }], ['api', 'inv', 'read'], ...(v.check ? [['api', 'pol', 'ctrl', { rate: 0.6 }]] : [])],
             state: { inv: v.check ? 'ok' : 'bad', m: v.check ? undefined : 'hot' },
             m: { req: 'Mallory: GET /invoices/1043', res: v.check ? ['403 Forbidden', 'good'] : ['200 OK: data leaked!', 'bad'] },
-            out: v.check ? 'Every object access checks ownership, not just “is logged in”.' : 'This is <b>IDOR</b> (broken object-level authorization), the #1 API security risk in the OWASP API Top 10.',
+            out: v.check ? tx('Every object access checks ownership, not just “is logged in”.', 'Mọi lần truy cập đối tượng đều kiểm tra quyền sở hữu, không chỉ “đã đăng nhập”.') : tx('This is <b>IDOR</b> (broken object-level authorization), the #1 API security risk in the OWASP API Top 10.', 'Đây là <b>IDOR</b> (lỗi phân quyền mức đối tượng), rủi ro bảo mật API số 1 trong OWASP API Top 10.'),
           };
         },
       },
@@ -135,6 +141,12 @@ Passwords and API keys belong in a **secrets manager** (Vault, AWS Secrets Manag
   ],
 };
 
+const ATT_VI = {
+  xss: 'Script của kẻ tấn công chạy trong trình duyệt người khác qua nội dung không được escape (một bình luận chứa &lt;script&gt;). Escape mọi thứ bạn hiển thị; dùng CSP và cookie HttpOnly.',
+  sqli: 'Đầu vào như <code>\' OR 1=1 --</code> làm thay đổi câu truy vấn. Không bao giờ dựng SQL bằng nối chuỗi; luôn dùng tham số / ORM.',
+  csrf: 'Một site khác khiến trình duyệt nạn nhân gửi request kèm cookie của họ. Cookie SameSite=Lax/Strict và token chống CSRF chặn được.',
+  ddos: 'Lũ traffic từ rất nhiều máy. Hấp thụ ở edge (CDN, anycast, lọc sạch), rate limit theo client, và cắt bớt tải có kiểm soát.',
+};
 const ATT = {
   xss: { name: 'Cross-site scripting (XSS)', def: 'Escape output + Content-Security-Policy', note: 'Attacker’s script runs in other users’ browsers via unescaped content (a comment containing &lt;script&gt;). Escape everything you render; use CSP and HttpOnly cookies.' },
   sqli: { name: 'SQL injection', def: 'Parameterised queries', note: 'Input like <code>\' OR 1=1 --</code> changes the query. Never build SQL by string concatenation; always use parameters / an ORM.' },
@@ -174,7 +186,7 @@ const attacks = {
             show, flows: f,
             state: v.a === 'ddos' ? { app: broken ? 'bad' : undefined } : v.a === 'sqli' ? { db: broken ? 'bad' : undefined } : { v: broken ? 'bad' : undefined },
             m: { att: A.name, res: broken ? ['Attack succeeds', 'bad'] : ['Blocked by: ' + A.def, 'good'] },
-            out: A.note,
+            out: tx(A.note, ATT_VI[v.a]),
           };
         },
       },

@@ -1,4 +1,5 @@
 import { table } from '../util.js';
+import { tx } from '../i18n.js';
 
 const solid = {
   id: 'solid',
@@ -48,13 +49,13 @@ This is the **strategy pattern**. At system scale it becomes a **plugin architec
           if (v.d === 'switch') return {
             show: ['god', ...(v.add ? [] : [])], set: { god: { label: 'Checkout', sub: v.add ? 'switch: card | momo | bank ← edited' : 'switch: card | momo' } }, state: { god: v.add ? 'hot' : undefined },
             m: { p: 'Violates open/closed', touch: v.add ? ['Checkout + every switch + all their tests', 'bad'] : '—' },
-            out: 'Every new method edits tested, working code, and risks breaking card payments.',
+            out: tx('Every new method edits tested, working code, and risks breaking card payments.', 'Mỗi phương thức mới đều phải sửa code đang chạy tốt, đã test, và có nguy cơ làm hỏng thanh toán thẻ.'),
           };
           return {
             show: ['pi', 'card', 'momo', 'checkout', ...(v.add ? ['bank'] : [])], state: { bank: 'new' },
             flows: [['checkout', 'pi', 'req'], ['pi', 'card', 'req', { rate: 0.4 }], ['pi', 'momo', 'req', { rate: 0.4 }], ...(v.add ? [['pi', 'bank', 'req', { rate: 0.4 }]] : [])],
             m: { p: 'Open/closed ✓', touch: v.add ? ['1 new class', 'good'] : '—' },
-            out: 'BankTransfer is a new class. Checkout and the other methods are untouched.',
+            out: tx('BankTransfer is a new class. Checkout and the other methods are untouched.', 'BankTransfer là một class mới. Checkout và các phương thức khác không bị động tới.'),
           };
         },
       },
@@ -73,6 +74,13 @@ In system design these become stable API contracts, small focused APIs, and serv
   ],
 };
 
+const PAT_VI = {
+  strategy: 'Đổi thuật toán sau một interface chung: luật tính giá, định tuyến, thuật toán cân bằng tải.',
+  observer: 'Subject thông báo sự kiện cho subscriber mà không cần biết họ. Phiên bản trong tiến trình của pub/sub.',
+  factory: 'Tập trung việc tạo đối tượng: bên gọi xin “một notifier cho người dùng này” và không quan tâm nhận class nào.',
+  adapter: 'Bọc API bên thứ ba trong interface của riêng bạn, nên đổi nhà cung cấp chỉ chạm một class.',
+  decorator: 'Bọc một đối tượng để thêm hành vi (cache, retry, log) mà không sửa nó. Middleware hoạt động y như vậy.',
+};
 const PAT = {
   strategy: { name: 'Strategy', show: ['ctx', 'i', 'c1', 'c2'], flows: [['ctx', 'i', 'req'], ['i', 'c1', 'req', { rate: 0.5 }], ['i', 'c2', 'req', { rate: 0.5 }]], labels: { ctx: 'Router', i: 'RoutingStrategy', c1: 'Fastest', c2: 'Cheapest' }, note: 'Swap algorithms behind one interface: pricing rules, routing, load-balancing algorithms.' },
   observer: { name: 'Observer / pub-sub', show: ['ctx', 'c1', 'c2', 'c3'], flows: [['ctx', 'c1', 'async'], ['ctx', 'c2', 'async'], ['ctx', 'c3', 'async']], labels: { ctx: 'Order', c1: 'EmailListener', c2: 'StockListener', c3: 'AuditListener' }, note: 'Subjects notify subscribers of events without knowing them. In-process version of pub/sub.' },
@@ -104,7 +112,7 @@ const patterns = {
           return {
             show: P.show, flows: P.flows, set,
             nodes: v.p === 'decorator' ? { c1: { t: 'code', x: 78, y: 50, label: 'RetryingRepo' }, c2: { t: 'code', x: 78, y: 84, label: 'SqlRepo' }, i: { t: 'chip', x: 44, y: 50, label: 'CachingRepo', w: 190 } } : v.p === 'observer' ? { ctx: { t: 'code', x: 30, y: 50, label: 'Order' } } : {},
-            m: { pat: P.name }, out: P.note,
+            m: { pat: P.name }, out: tx(P.note, PAT_VI[v.p]),
           };
         },
       },

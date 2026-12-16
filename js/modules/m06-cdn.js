@@ -1,4 +1,5 @@
 import { ms, num, pct, table, grade } from '../util.js';
+import { tx } from '../i18n.js';
 
 const REG = { asia: ['Hanoi user', 230], eu: ['Berlin user', 110], us: ['Ohio user', 20] };
 const cdnHow = {
@@ -62,7 +63,7 @@ On a **miss**, the edge fetches the file from the origin once, stores it, and se
             flows,
             state: { [v.reg]: 'focus', o: origin > 0.5 ? 'hot' : undefined },
             m: { lat: [ms(lat), grade(lat, 1000, 2000)], origin: [pct(origin), grade(origin, 0.2, 0.5)], hit: v.on ? pct(h) : '—' },
-            out: table([['Round trip to origin', rtt + ' ms'], ['Round trip to edge', v.on ? edgeRtt + ' ms' : '—'], ['Origin bandwidth saved', v.on ? pct(h) : '0%']]),
+            out: table([[tx('Round trip to origin', 'Round trip tới origin'), rtt + ' ms'], [tx('Round trip to edge', 'Round trip tới edge'), v.on ? edgeRtt + ' ms' : '—'], [tx('Origin bandwidth saved', 'Băng thông origin tiết kiệm'), v.on ? pct(h) : '0%']]),
           };
         },
       },
@@ -129,8 +130,8 @@ The longer the max-age, the higher the hit ratio, and the longer a changed file 
             flows: [['u', 'e', 'req'], ['e', 'u', 'hit', { rate: Math.max(0.05, P.hit) }], ['e', 'o', 'miss', { rate: Math.max(0.1, (1 - P.hit) * 1.5) }]],
             m: { hit: [pct(P.hit), grade(1 - P.hit, 0.3, 0.7)], stale: [pct(P.stale), grade(P.stale, 0.05, 0.5)], origin: P.hit < 0.5 ? ['High', 'bad'] : 'Low' },
             out: v.pol === 'ver'
-              ? 'New file name = new cache key. Old and new never clash, so you can cache forever. Only the small HTML page must stay short-lived.'
-              : v.pol === 'long' && deployed && !purged ? 'Users keep getting v1 for up to a day. Purge the CDN… but browsers have their own copy too.' : v.pol === 'nostore' ? 'Always fresh, but every request hits the origin.' : '',
+              ? tx('New file name = new cache key. Old and new never clash, so you can cache forever. Only the small HTML page must stay short-lived.', 'Tên file mới = key cache mới. Cũ và mới không bao giờ đụng nhau, nên bạn cache mãi mãi được. Chỉ trang HTML nhỏ phải sống ngắn.')
+              : v.pol === 'long' && deployed && !purged ? tx('Users keep getting v1 for up to a day. Purge the CDN… but browsers have their own copy too.', 'Người dùng vẫn nhận v1 tới cả ngày. Purge CDN… nhưng trình duyệt cũng có bản riêng.') : v.pol === 'nostore' ? tx('Always fresh, but every request hits the origin.', 'Luôn mới, nhưng request nào cũng đánh vào origin.') : '',
           };
         },
       },

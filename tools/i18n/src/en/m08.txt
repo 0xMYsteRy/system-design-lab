@@ -1,0 +1,71 @@
+@@ modulo-hashing
+::metrics n=Servers | moved=Keys that move | hit=Cache hit rate after change
+## 1
+::title Simple hashing
+::text
+To spread keys over N cache servers, hash the key to a number and take the remainder: **server = hash(key) % N**. Every app server computes the same answer, so no lookup table is needed.
+
+Keys spread evenly and each key always lands on the same server, as long as N never changes.
+::note1.text 2,917,342 % 3 = 1  → Cache 1
+## 2
+::title Lab: add one server
+::text
+Go from 3 to 4 servers. With % N, about **75%** of keys suddenly map to a different server. For a cache, that means 75% misses at once and a flood of database queries.
+
+Removing a failed server is just as bad. We need a scheme where adding a server moves only a fair share of keys.
+::key With modulo hashing, changing N remaps roughly (N−1)/N of all keys.
+::lab.title Change the cluster size
+::lab.from Servers before
+::lab.add Add one more server
+@@ hash-ring
+::metrics n=Servers | vn=Virtual nodes each | max=Busiest server | moved=Keys moved
+## 1
+::title Servers on a circle
+::text
+Imagine the hash space (0 to 2³²) bent into a **ring**. Hash each server's name to place it on the ring (the coloured dots).
+
+Hash each key onto the same ring (the small dark dots). A key belongs to the **first server clockwise** from it.
+## 2
+::title Adding a server moves few keys
+::text
+When a new server joins, it takes over only the keys between itself and the previous server counter-clockwise. Every other key stays put.
+
+On average only **1/N** of keys move: the minimum possible. Removing a server hands only its keys to its clockwise neighbour.
+::key Consistent hashing: adding or removing one server moves about 1/N of the keys, not almost all of them.
+## 3
+::title Lab: virtual nodes
+::text
+With **one** position per server, the gaps between dots are uneven, so one server can own far more keys than another. Raise **virtual nodes** to 8–12: each server appears many times around the ring, and the load evens out.
+
+Now add a server and compare the keys moved with the modulo lesson. Fail server B: its keys spread across all the others instead of dumping on one neighbour.
+::key Virtual nodes smooth out load and spread a failed server’s keys evenly. Real systems use 100–256 per server.
+::lab.title Ring settings
+::lab.n Servers
+::lab.vn Virtual nodes per server
+::lab.add Measure: add one more server
+::lab.kill Server B fails
+## 4
+::title Real world & limits
+::text
+Consistent hashing is how DynamoDB and Cassandra place data, how Memcached clients pick a node, and how some load balancers keep cache affinity. **Replication** is natural: store each key on the next 2–3 distinct servers clockwise.
+
+Limits: distribution is never perfectly uniform, **hot keys** still overload whichever node owns them, and weighted servers need more virtual nodes. Monitor key distribution and roll out ring changes gradually.
+::note1.title Used by
+::note1.text
+Amazon Dynamo / DynamoDB
+Apache Cassandra, Riak
+Memcached client libraries
+load balancers, CDNs
+@@ quiz
+::q With hash(key) % N, going from 4 to 5 servers moves roughly what share of keys?
+::o 20% || 50% || 80% || 0%
+::e About (N−1)/N of keys land on a different server: ~80% when N becomes 5.
+::q On a hash ring, which server owns a key?
+::o The closest one counter-clockwise || The first one clockwise || A random one || The one with fewest keys
+::e Walk clockwise from the key’s position; the first server you meet owns it.
+::q What do virtual nodes improve?
+::o Encryption || Load balance across servers and spreading a failed server’s keys || Write latency || DNS lookups
+::e Many positions per server smooth out gaps and distribute takeover load.
+::q Which problem does consistent hashing NOT solve?
+::o Mass remapping when servers change || A single extremely hot key || Placing replicas || Deciding which node holds a key
+::e One very popular key still lands on one node; that needs replication of the key or local caching.

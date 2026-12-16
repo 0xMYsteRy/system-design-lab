@@ -1,0 +1,144 @@
+@@ vertical-horizontal
+::metrics cap=Năng lực | cost=Chi phí / tháng | spof=Một chỗ hỏng = | limit=Trần
+## 1
+::title Một server đã đầy
+::text
+Ứng dụng chạy trên một server và traffic đã tăng tới mức CPU 97%. Trang chậm. Bạn có hai lựa chọn.
+
+**Scale up**: thay bằng một máy to hơn. **Scale out**: thêm máy và chia việc.
+## 2
+::title Scale up (dọc)
+::text
+Nhiều CPU, RAM hơn và disk nhanh hơn trong một máy. **Không phải sửa code**, không dính vấn đề của hệ phân tán. Nhờ vậy nó thường là bước đầu đúng đắn hơn bạn nghĩ, nhất là với database.
+
+Nhưng máy càng to càng đắt không tương xứng, nâng cấp cần ngừng hệ thống, có trần cứng, và vẫn là **một điểm hỏng duy nhất**.
+## 3
+::title Scale out (ngang)
+::text
+Chạy nhiều server bình thường sau một **load balancer**. Cần thêm năng lực? Thêm một máy. Một máy chết? Số còn lại vẫn phục vụ.
+
+Cái giá là độ phức tạp: server không được giữ state quan trọng tại chỗ, và giờ bạn phải vận hành một hệ phân tán.
+::key Scale up cho tới khi thấy đau, rồi scale out. App server stateless là thứ dễ scale out nhất trên đời.
+## 4
+::title Lab: so sánh hai cách
+::text
+Tăng năng lực theo cả hai cách và so chi phí cho mỗi 1.000 request mỗi giây. Rồi giả lập một máy hỏng ở từng chế độ.
+
+Scale up thắng rõ khi còn nhỏ; scale out thắng về chi phí, trần và khả năng chịu lỗi khi bạn lớn lên.
+::lab.title Tăng năng lực
+::lab.mode Chiến lược
+::lab.mode.up Scale up: một máy to hơn
+::lab.mode.out Scale out: thêm máy 4 vCPU
+::lab.n Kích thước / số lượng
+::lab.fail Một máy hỏng
+@@ stateless-services
+::metrics login=Người dùng còn đăng nhập? | scale=Thêm/bớt server được?
+## 1
+::title Session giữ trong memory
+::text
+Alice đăng nhập và server A lưu session của cô trong memory của chính nó. Request tiếp theo của cô tới server B, nơi chưa từng biết cô. Cô bị như đã đăng xuất.
+
+Server đang giữ **state** mà chỉ mình nó biết. Điều đó phá vỡ ý tưởng server nào cũng xử lý được request nào.
+## 2
+::title Băng cá nhân: sticky session
+::text
+Load balancer có thể ghim mỗi người dùng vào cùng một server, dựa trên cookie hoặc IP. Đó là **sticky session**.
+
+Nó chạy được, nhưng tải trở nên lệch (vài người dùng nặng dồn vào một máy), và khi thu nhỏ hay deploy thì phải đá người dùng ra.
+## 3
+::title Server A chết
+::text
+A sập, hoặc autoscaling gỡ nó đi, hoặc một lần deploy khởi động lại nó. Mọi session trong memory của nó biến mất. Toàn bộ người dùng của nó bị đăng xuất và mất giỏ hàng.
+
+Cách sửa thật là làm app server **stateless**: không giữ gì quan trọng trong memory của server giữa các request.
+## 4
+::title Kho session dùng chung
+::text
+Chuyển session sang một kho dùng chung và nhanh như **Redis**. Mọi server tra session theo ID trong cookie. Server nào cũng phục vụ được request nào, và server có thể đến rồi đi.
+
+Một lựa chọn khác là **token** có chữ ký (như JWT) do client mang theo, nên không cần tra cứu gì cả.
+::key Server stateless + state nằm trong kho dùng chung (DB, cache, object storage) là pattern khiến scale ngang và autoscaling khả thi.
+@@ auto-scaling
+::metrics tr=Traffic | n=Số server đang chạy | util=CPU trung bình | cost=Chi phí so với fleet cố định
+## 1
+::title Traffic có hình dạng theo ngày
+::text
+Hầu hết ứng dụng vắng vẻ ban đêm và bận rộn buổi tối, thường chênh nhau 5–10 lần. Một fleet cố định tính cho lúc đỉnh sẽ ngồi không phần lớn thời gian lúc 4 giờ sáng, và bạn trả tiền cho từng server ngồi không.
+
+**Auto-scaling** thêm server khi tải tăng và gỡ bớt khi tải giảm.
+## 2
+::title Lab: chạy qua một ngày
+::text
+Kéo giờ từ 04:00 đến 20:00 và xem server xuất hiện. Rồi tắt auto-scaling để thấy fleet cố định ngồi không.
+
+Giữ **tối thiểu hai** để một lần hỏng không bao giờ khiến bạn còn số không.
+::lab.title Giờ trong ngày
+::lab.h Thời điểm
+::lab.auto Bật auto-scaling (mục tiêu 60% CPU)
+::lab.min Số server tối thiểu
+## 3
+::title Scale không tức thì
+::text
+Server mới mất vài phút để khởi động, qua health check và làm ấm. Một đợt tăng đột ngột có thể đè bẹp bạn trước khi trợ giúp tới.
+
+Cách giảm nhẹ: giữ **dư địa** (nhắm 50–60%, không phải 90%), scale theo **chỉ số đi trước** như tốc độ request, scale trước cho sự kiện đã biết, và làm khởi động nhanh (container, image dựng sẵn).
+::key Auto-scaling lo đường cong theo ngày. Dư địa và rate limiting lo đợt tăng đột ngột.
+::note1.title Diễn biến một đợt tăng đột ngột
+::note1.text
+0:00  traffic tăng gấp đôi
+1:00  cảnh báo CPU bật (trung bình 1 phút)
+1:30  yêu cầu VM mới
+3:30  app khởi động xong + cache ấm
+→ 3 phút quá tải
+@@ scaling-components
+::metrics layer=Tầng | how=Cách mở rộng
+## 1
+::title Web server và app server
+::text
+App server stateless scale out rất dễ: thêm máy sau load balancer, auto-scale theo CPU hoặc tốc độ request. File tĩnh đưa lên CDN để không bao giờ chạm tới server của bạn.
+
+Tầng này hiếm khi là phần khó, miễn là nó stateless.
+## 2
+::title Tầng cache
+::text
+Cache hấp thụ phần lớn lượt đọc để database không phải gánh. Mở rộng nó bằng cách rải key ra nhiều node cache với **consistent hashing**, và nhân bản các key nóng.
+
+Cache miss vẫn đánh vào database, nên một cache nguội hoặc hỏng có thể gây stampede (xem module caching).
+## 3
+::title Tầng database
+::text
+Database giữ state nên khó mở rộng nhất. Thứ tự thường gặp: scale **up**, thêm **read replica** cho lượt đọc, rồi **shard** để chia lượt ghi ra nhiều máy.
+
+Mỗi bước thêm độ phức tạp, nên chỉ làm khi con số đòi hỏi.
+## 4
+::title Checklist mở rộng
+::text
+Chỉ mở rộng tầng đang thực sự là nút thắt. Đo trước: thêm app server chẳng ích gì nếu database đã bão hòa.
+
+Theo dõi cả chi phí mỗi request. Tắt những gì không còn cần cũng là một phần của mở rộng tốt.
+::key Đẩy việc ra rìa (CDN, cache), giữ phần giữa stateless, và đối xử với database cẩn thận nhất.
+::note1.title Trước khi mở rộng
+::note1.text
+☐ app server đã stateless?
+☐ file tĩnh đã lên CDN?
+☐ có cache trước các lượt đọc nóng?
+☐ việc chậm đã chuyển sang queue?
+☐ DB: index, rồi replica, rồi shard
+☐ auto-scaling + tối thiểu 2 mỗi zone
+☐ có theo dõi chi phí mỗi request
+@@ quiz
+::q Nhược điểm chính khi chỉ scale dọc là gì?
+::o Phải sửa code || Có trần cứng và vẫn là single point of failure || Cần load balancer || Không thể dùng cache
+::e Một máy to có kích thước tối đa, đắt hơn trên mỗi đơn vị, và nếu nó chết thì mọi thứ chết theo.
+::q Vì sao sticky session làm auto-scaling khổ sở?
+::o Chúng làm DNS chậm || Gỡ một server sẽ đăng xuất những người dùng bị ghim vào nó và tải trở nên lệch || Chúng cần nhiều băng thông hơn || Chúng tắt HTTPS
+::e State gắn với một server nghĩa là server đó không gỡ đi tự do được.
+::q Chỗ tốt nhất để giữ session người dùng trong một ứng dụng scale ngang?
+::o Memory của từng server || Một kho dùng chung như Redis, hoặc một token có chữ ký || Một file cục bộ || Log của load balancer
+::e State dùng chung hoặc do client mang theo cho phép server nào cũng xử lý được request nào.
+::q Traffic có thể tăng gấp ba trong một phút. Thứ gì bảo vệ bạn trong lúc server mới khởi động?
+::o Không gì cả, auto-scaling là tức thì || Dư địa trên các server hiện có và rate limiting || DNS TTL lớn hơn || Thêm read replica
+::e Instance mất vài phút mới lên được. Năng lực dư và cắt bớt tải có kiểm soát lấp khoảng trống đó.
+::q Thứ tự thường gặp khi mở rộng một database quan hệ?
+::o Shard trước || Scale up, thêm read replica, rồi shard || Thêm app server || Chuyển sang NoSQL trước
+::e Mỗi bước thêm độ phức tạp; chọn bước đơn giản nhất giải quyết được vấn đề đã đo.

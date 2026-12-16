@@ -1,0 +1,187 @@
+@@ why-cache
+::metrics hit=Hit rate | lat=Avg read latency | db=DB load
+## 1
+::title Every read hits the database
+::text
+Product pages are read thousands of times a second, and each read runs the same database query for data that rarely changes.
+
+The database does identical work over and over, and it is the hardest part of the system to scale.
+## 2
+::title Add a cache
+::text
+A **cache** keeps recent results in memory. The app checks the cache first: a **hit** returns in under a millisecond; a **miss** goes to the database and stores the result for next time.
+
+Caching works because access is uneven: roughly **80% of reads touch 20% of the data**. Cache that hot 20% and most reads never reach the database.
+::key A cache trades a little memory and some staleness for a lot of speed and a much lighter database.
+## 3
+::title Lab: the power of hit rate
+::text
+Slide the hit rate from 0% to 99%. Notice the last few percent matter most: from 90% to 99%, database traffic drops tenfold.
+
+That is why teams obsess over hit rate and monitor it constantly.
+::lab.title Hit rate
+::lab.h Cache hit rate
+## 4
+::title Caches everywhere
+::text
+Caching happens at every layer: the browser, the CDN, the app's own memory, a shared cache cluster, and the database's buffer pool.
+
+Each layer catches what the one above missed. The closer to the user a hit happens, the cheaper and faster it is.
+::note1.title The cache hierarchy (fast → slow)
+::note1.text
+browser cache     on the device, 0 ms
+CDN edge          near the user, ~10 ms
+app memory        inside the process
+distributed cache Redis / Memcached, ~0.5 ms
+database buffer   DB keeps hot pages in RAM
+disk              the source of truth
+@@ write-policies
+::metrics pol=Policy | lat=Write latency | loss=Data-loss risk | fresh=Next read
+## 1
+::title Write-through
+::text
+Every write goes to the cache **and** the database before the app gets "OK". The cache is always up to date, so the next read is a hit.
+
+The cost is slower writes (two systems) and caching data that may never be read again.
+## 2
+::title Write-around
+::text
+Writes go straight to the database. The cache entry is deleted (or simply left to expire). The next read misses and loads the fresh value.
+
+Good when written data is rarely re-read soon, such as logs or bulk imports, because the cache isn't filled with cold data.
+## 3
+::title Write-back
+::text
+Writes go only to the cache and return immediately. The cache flushes changes to the database later, in batches.
+
+Very fast and great for write-heavy counters (views, likes), but if the cache node dies before flushing, those writes are **lost**.
+::key Write-back buys speed with durability. Use it only for data you can afford to lose or rebuild.
+## 4
+::title Lab: pick for the workload
+::text Switch policies, then crash the cache node. Write-through and write-around lose nothing because the database already has every write. Write-back loses whatever wasn't flushed yet.
+::lab.title Choose a policy
+::lab.p Write policy
+::lab.p.through Write-through
+::lab.p.around Write-around
+::lab.p.back Write-back
+::lab.crash Cache node crashes
+@@ cache-eviction
+::metrics now=Request | res=Result | hits=Hits / misses | rate=Hit rate
+## 1
+::title The cache is full
+::text
+Memory is limited. When the cache is full and a new key **E** must be stored, something has to go. The rule that picks the victim is the **eviction policy**.
+
+A good policy keeps the keys that will be needed again soon. Nobody knows the future, so each policy uses a different clue from the past.
+## 2
+::title The common policies
+::text
+**LRU** is the default almost everywhere (Redis, Memcached, CPU caches): recently used data tends to be used again. **LFU** protects keys that are popular over time, even if not touched in the last second.
+
+**FIFO** is simple but ignores usage. **MRU** helps for scans where the item just used won't be needed again. **Random** is cheap and surprisingly decent.
+::note1.title Who gets evicted?
+::note1.text
+LRU   the one unused for longest
+LFU   the one used least often
+FIFO  the oldest arrival
+MRU   the one used most recently
+LIFO  the newest arrival
+Random  any one
+## 3
+::title Lab: step through the stream
+::text
+Drag **requests processed** from 1 to 16 and watch the slots. Green is a hit, amber is a new key; the chip below shows who was evicted.
+
+Then switch policy and compare final hit rates on the same stream. A, B are popular; C, D, E come and go.
+::key Start with LRU. Consider LFU when a stable set of keys is popular all day, and add TTLs so stale data leaves even if it’s popular.
+::lab.title Access stream: A B C D A B E A B C D E A B F A
+::lab.p Policy
+::lab.p.lru LRU – least recently used
+::lab.p.lfu LFU – least frequently used
+::lab.p.fifo FIFO – first in, first out
+::lab.p.mru MRU – most recently used
+::lab.p.rand Random replacement
+::lab.p.lifo LIFO – last in, first out
+::lab.t Requests processed
+@@ cache-patterns
+::metrics pat=Pattern | who=Loads on miss | stale=Stale window
+## 1
+::title Lab: three ways to load
+::text
+**Cache-aside** is the workhorse: the app reads the cache, and on a miss reads the database and writes the result into the cache. **Read-through** moves that logic into the cache layer. **Refresh-ahead** reloads hot keys before they expire.
+
+Switch between them and watch who talks to the database.
+::lab.title Loading pattern
+::lab.p Pattern
+::lab.p.aside Cache-aside (lazy loading)
+::lab.p.through Read-through
+::lab.p.ahead Refresh-ahead
+## 2
+::title Invalidation: the hard part
+::text
+The price changes in the database, but the cache still holds the old value. Users see 100 when the real price is 90.
+
+"There are only two hard things in computer science: cache invalidation and naming things." There are three main tools.
+## 3
+::title TTL, events and tags
+::text
+**TTL**: every key expires after a time, bounding how stale it can be. Always set one. **Event-based**: when data changes, delete the cache key (from the app, or from a change-data-capture stream). **Tags**: label keys so you can purge a whole group at once.
+
+Prefer **deleting** a key over updating it, which avoids race conditions between two writers.
+::key Use consistent, versioned key names (e.g. `v2:product:42`). Inconsistent keys are a classic cause of "cache doesn’t work".
+::note1.title Invalidation tools
+::note1.text
+TTL     expire after N seconds (simple)
+event   delete key when data changes
+tags    purge all keys tagged "product:42"
+@@ cache-stampede
+::metrics dbq=DB queries for one key | db=Database
+## 1
+::title A hot key expires
+::text
+The homepage key expires. In the next 200 ms, thousands of requests miss at the same moment, and every one of them runs the same expensive query.
+
+The database is flattened by identical work: a **cache stampede** (thundering herd).
+## 2
+::title Lab: stop the stampede
+::text
+Turn on each defence. **Coalescing** (a lock or "single flight") lets one request rebuild the value while the others wait for it. **Stale-while-revalidate** keeps serving the old value while one background refresh runs. **Jitter** spreads expirations so many keys don't expire together.
+
+Also handle cache **failure** gracefully: if the cache is down, fall back carefully, with limits, rather than sending everything to the database.
+::lab.title Defences
+::lab.lock Request coalescing (one rebuild, others wait)
+::lab.swr Serve stale while revalidating
+::lab.jit Jitter TTLs (keys expire at random times)
+## 3
+::title Hot keys
+::text
+Even with a perfect hit rate, one key can be too popular for a single cache node (a celebrity's profile, a flash-sale item).
+
+Fixes: keep a tiny **local in-process cache** for the hottest keys, or **replicate** the key across several nodes (key#1…key#8) and read a random copy.
+## 4
+::title Lab: how big should the cache be?
+::text
+Size the cache from the **hot set**, not the whole dataset. By the 80/20 rule, caching the hottest 20% captures most reads. Add overhead for keys, pointers and fragmentation.
+
+Then watch the hit rate in production and grow the cache until extra memory stops improving it.
+::key Cache what is hot, give everything a TTL, protect the database from herds, and monitor hit rate, memory and evictions.
+::lab.title Cache sizing
+::lab.items Items read per day
+::lab.size Average item size
+::lab.hot Share that is “hot”
+@@ quiz
+::q Hit rate improves from 90% to 99%. Database read load…
+::o Drops about 9% || Drops about 10× || Stays the same || Doubles
+::e Misses go from 10 in 100 to 1 in 100: ten times fewer database reads.
+::q Which write policy can lose data if the cache node crashes?
+::o Write-through || Write-around || Write-back || Cache-aside
+::e Write-back acknowledges writes before they reach the database.
+::q The most common default eviction policy is…
+::o FIFO || LRU || MRU || LIFO
+::e Recently used data is likely to be used again, so LRU fits most workloads.
+::q A popular key expires and 5,000 requests hit the DB at once. Best fix?
+::o Shorter TTL || Request coalescing or stale-while-revalidate || Bigger cache || Switch to LFU
+::e Let one request rebuild the value while others wait or receive the stale copy.
+::q When data changes, the safer cache action is usually…
+::o Update the cache with the new value || Delete the cache key || Restart the cache || Do nothing; TTL will handle it
+::e Deleting avoids races where two writers update the cache out of order; the next read reloads fresh data.

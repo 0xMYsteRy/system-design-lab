@@ -1,0 +1,187 @@
+@@ why-cache
+::metrics hit=Tỉ lệ hit | lat=Latency đọc trung bình | db=Tải DB
+## 1
+::title Lượt đọc nào cũng đánh vào database
+::text
+Trang sản phẩm được đọc hàng nghìn lần mỗi giây, và mỗi lần đọc chạy cùng một truy vấn database cho dữ liệu hiếm khi đổi.
+
+Database làm đi làm lại cùng một việc, mà nó lại là phần khó mở rộng nhất của hệ thống.
+## 2
+::title Thêm một cache
+::text
+**Cache** giữ kết quả gần đây trong memory. App kiểm tra cache trước: **hit** trả về trong chưa tới một mili-giây; **miss** đi xuống database rồi lưu kết quả cho lần sau.
+
+Cache hiệu quả vì truy cập không đều: khoảng **80% lượt đọc chạm vào 20% dữ liệu**. Cache 20% nóng đó là phần lớn lượt đọc không bao giờ chạm tới database.
+::key Cache đổi một chút memory và một chút dữ liệu cũ lấy rất nhiều tốc độ và một database nhẹ gánh hơn hẳn.
+## 3
+::title Lab: sức mạnh của tỉ lệ hit
+::text
+Kéo tỉ lệ hit từ 0% lên 99%. Để ý vài phần trăm cuối quan trọng nhất: từ 90% lên 99%, traffic tới database giảm mười lần.
+
+Đó là lý do các nhóm ám ảnh với tỉ lệ hit và theo dõi nó liên tục.
+::lab.title Tỉ lệ hit
+::lab.h Tỉ lệ cache hit
+## 4
+::title Cache ở khắp nơi
+::text
+Cache xuất hiện ở mọi tầng: trình duyệt, CDN, memory của chính app, một cụm cache dùng chung, và buffer pool của database.
+
+Mỗi tầng bắt những gì tầng trên bỏ lỡ. Hit xảy ra càng gần người dùng thì càng rẻ và nhanh.
+::note1.title Các tầng cache (nhanh → chậm)
+::note1.text
+cache trình duyệt  trên thiết bị, 0 ms
+CDN edge           gần người dùng, ~10 ms
+memory của app     trong tiến trình
+cache phân tán     Redis / Memcached, ~0.5 ms
+buffer database    DB giữ trang nóng trong RAM
+disk               nguồn dữ liệu gốc
+@@ write-policies
+::metrics pol=Chính sách | lat=Latency ghi | loss=Rủi ro mất dữ liệu | fresh=Lần đọc kế
+## 1
+::title Write-through
+::text
+Mọi lượt ghi đi vào cache **và** database trước khi app nhận "OK". Cache luôn cập nhật, nên lần đọc kế là hit.
+
+Cái giá là ghi chậm hơn (hai hệ thống) và cache cả dữ liệu có thể không bao giờ được đọc lại.
+## 2
+::title Write-around
+::text
+Lượt ghi đi thẳng vào database. Mục trong cache bị xóa (hoặc cứ để tự hết hạn). Lần đọc kế miss và nạp giá trị mới.
+
+Hợp khi dữ liệu vừa ghi hiếm khi được đọc lại sớm, như log hay import hàng loạt, vì cache không bị lấp đầy bởi dữ liệu nguội.
+## 3
+::title Write-back
+::text
+Lượt ghi chỉ vào cache và trả về ngay. Cache đẩy thay đổi xuống database sau, theo từng lô.
+
+Rất nhanh và tuyệt cho các bộ đếm ghi nhiều (lượt xem, lượt thích), nhưng nếu node cache chết trước khi kịp đẩy, những lượt ghi đó **mất**.
+::key Write-back đổi độ bền lấy tốc độ. Chỉ dùng cho dữ liệu bạn chấp nhận mất hoặc dựng lại được.
+## 4
+::title Lab: chọn theo khối lượng công việc
+::text Đổi chính sách, rồi làm sập node cache. Write-through và write-around không mất gì vì database đã có mọi lượt ghi. Write-back mất những gì chưa kịp đẩy xuống.
+::lab.title Chọn một chính sách
+::lab.p Chính sách ghi
+::lab.p.through Write-through
+::lab.p.around Write-around
+::lab.p.back Write-back
+::lab.crash Node cache sập
+@@ cache-eviction
+::metrics now=Request | res=Kết quả | hits=Hit / miss | rate=Tỉ lệ hit
+## 1
+::title Cache đã đầy
+::text
+Memory có hạn. Khi cache đầy mà một key mới **E** cần lưu, phải có thứ bị loại. Luật chọn nạn nhân gọi là **chính sách eviction**.
+
+Một chính sách tốt giữ lại những key sắp được cần tới. Không ai biết trước tương lai, nên mỗi chính sách dùng một manh mối khác nhau từ quá khứ.
+## 2
+::title Các chính sách phổ biến
+::text
+**LRU** là mặc định ở gần như mọi nơi (Redis, Memcached, CPU cache): dữ liệu vừa dùng thường sẽ được dùng lại. **LFU** bảo vệ những key phổ biến lâu dài, dù giây vừa rồi không được chạm tới.
+
+**FIFO** đơn giản nhưng bỏ qua chuyện sử dụng. **MRU** có ích cho các lượt quét, nơi mục vừa dùng sẽ không cần lại. **Random** rẻ và tốt bất ngờ.
+::note1.title Ai bị loại?
+::note1.text
+LRU   cái lâu nhất không được dùng
+LFU   cái ít được dùng nhất
+FIFO  cái đến sớm nhất
+MRU   cái vừa được dùng gần nhất
+LIFO  cái đến muộn nhất
+Random  bất kỳ cái nào
+## 3
+::title Lab: đi qua từng request
+::text
+Kéo **số request đã xử lý** từ 1 đến 16 và xem các ô. Xanh lá là hit, vàng cam là key mới; chip bên dưới cho biết ai bị loại.
+
+Rồi đổi chính sách và so tỉ lệ hit cuối cùng trên cùng một luồng. A, B là key phổ biến; C, D, E đến rồi đi.
+::key Bắt đầu với LRU. Cân nhắc LFU khi một tập key ổn định phổ biến suốt ngày, và thêm TTL để dữ liệu cũ vẫn rời đi dù đang phổ biến.
+::lab.title Luồng truy cập: A B C D A B E A B C D E A B F A
+::lab.p Chính sách
+::lab.p.lru LRU – ít được dùng gần đây nhất
+::lab.p.lfu LFU – ít được dùng thường xuyên nhất
+::lab.p.fifo FIFO – vào trước, ra trước
+::lab.p.mru MRU – vừa được dùng gần nhất
+::lab.p.rand Thay thế ngẫu nhiên
+::lab.p.lifo LIFO – vào sau, ra trước
+::lab.t Số request đã xử lý
+@@ cache-patterns
+::metrics pat=Pattern | who=Ai nạp khi miss | stale=Thời gian có thể cũ
+## 1
+::title Lab: ba cách nạp dữ liệu
+::text
+**Cache-aside** là ngựa thồ: app đọc cache, khi miss thì đọc database và ghi kết quả vào cache. **Read-through** chuyển logic đó vào tầng cache. **Refresh-ahead** nạp lại các key nóng trước khi chúng hết hạn.
+
+Chuyển qua lại và xem ai nói chuyện với database.
+::lab.title Pattern nạp dữ liệu
+::lab.p Pattern
+::lab.p.aside Cache-aside (nạp lười)
+::lab.p.through Read-through
+::lab.p.ahead Refresh-ahead
+## 2
+::title Invalidation: phần khó
+::text
+Giá thay đổi trong database, nhưng cache vẫn giữ giá trị cũ. Người dùng thấy 100 trong khi giá thật là 90.
+
+"Trong khoa học máy tính chỉ có hai việc khó: invalidation cache và đặt tên." Có ba công cụ chính.
+## 3
+::title TTL, sự kiện và tag
+::text
+**TTL**: mỗi key hết hạn sau một khoảng thời gian, giới hạn mức độ cũ của nó. Luôn đặt TTL. **Theo sự kiện**: khi dữ liệu đổi, xóa key trong cache (từ app, hoặc từ một luồng change data capture). **Tag**: gắn nhãn cho key để purge cả nhóm một lúc.
+
+Ưu tiên **xóa** key hơn là cập nhật nó, để tránh race condition giữa hai bên cùng ghi.
+::key Dùng tên key nhất quán, có phiên bản (ví dụ `v2:product:42`). Key không nhất quán là nguyên nhân kinh điển của "cache không chạy".
+::note1.title Công cụ invalidation
+::note1.text
+TTL      hết hạn sau N giây (đơn giản)
+sự kiện  xóa key khi dữ liệu đổi
+tag      purge mọi key gắn tag "product:42"
+@@ cache-stampede
+::metrics dbq=Truy vấn DB cho một key | db=Database
+## 1
+::title Một key nóng hết hạn
+::text
+Key của trang chủ hết hạn. Trong 200 ms tiếp theo, hàng nghìn request cùng miss một lúc, và cái nào cũng chạy cùng một truy vấn đắt đỏ.
+
+Database bị đè bẹp bởi những việc giống hệt nhau: một **cache stampede** (thundering herd).
+## 2
+::title Lab: chặn stampede
+::text
+Bật từng biện pháp phòng thủ. **Gộp request** (lock hoặc "single flight") cho một request dựng lại giá trị trong khi các request khác chờ. **Stale-while-revalidate** vẫn phục vụ giá trị cũ trong lúc một lần làm mới chạy ở nền. **Jitter** rải thời điểm hết hạn để nhiều key không cùng hết hạn một lúc.
+
+Hãy xử lý cả **sự cố** cache một cách êm: nếu cache sập, quay về database cẩn thận, có giới hạn, thay vì đổ mọi thứ xuống database.
+::lab.title Biện pháp phòng thủ
+::lab.lock Gộp request (một lần dựng lại, số còn lại chờ)
+::lab.swr Phục vụ bản cũ trong lúc làm mới
+::lab.jit Thêm jitter vào TTL (key hết hạn ngẫu nhiên)
+## 3
+::title Hot key
+::text
+Kể cả với tỉ lệ hit hoàn hảo, một key có thể quá phổ biến với một node cache duy nhất (trang cá nhân người nổi tiếng, món hàng flash sale).
+
+Cách sửa: giữ một **cache nhỏ trong tiến trình** cho các key nóng nhất, hoặc **nhân bản** key ra nhiều node (key#1…key#8) và đọc ngẫu nhiên một bản.
+## 4
+::title Lab: cache nên lớn cỡ nào?
+::text
+Ước lượng cache theo **tập nóng**, không phải toàn bộ dữ liệu. Theo quy tắc 80/20, cache 20% nóng nhất bắt được phần lớn lượt đọc. Cộng thêm phần phụ cho key, con trỏ và phân mảnh.
+
+Rồi theo dõi tỉ lệ hit trên production và tăng cache cho tới khi thêm memory không cải thiện nữa.
+::key Cache thứ đang nóng, cho mọi thứ một TTL, bảo vệ database khỏi bầy đàn, và theo dõi tỉ lệ hit, memory và eviction.
+::lab.title Ước lượng cache
+::lab.items Số mục được đọc mỗi ngày
+::lab.size Kích thước mục trung bình
+::lab.hot Tỉ lệ "nóng"
+@@ quiz
+::q Tỉ lệ hit tăng từ 90% lên 99%. Tải đọc lên database…
+::o Giảm khoảng 9% || Giảm khoảng 10 lần || Giữ nguyên || Tăng gấp đôi
+::e Miss đi từ 10/100 xuống 1/100: ít hơn mười lần lượt đọc database.
+::q Chính sách ghi nào có thể mất dữ liệu nếu node cache sập?
+::o Write-through || Write-around || Write-back || Cache-aside
+::e Write-back xác nhận lượt ghi trước khi nó tới database.
+::q Chính sách eviction mặc định phổ biến nhất là…
+::o FIFO || LRU || MRU || LIFO
+::e Dữ liệu vừa dùng có khả năng được dùng lại, nên LRU hợp với hầu hết khối lượng công việc.
+::q Một key phổ biến hết hạn và 5.000 request đánh vào DB cùng lúc. Cách sửa tốt nhất?
+::o TTL ngắn hơn || Gộp request hoặc stale-while-revalidate || Cache to hơn || Chuyển sang LFU
+::e Để một request dựng lại giá trị trong khi số còn lại chờ hoặc nhận bản cũ.
+::q Khi dữ liệu thay đổi, thao tác cache an toàn hơn thường là…
+::o Cập nhật cache bằng giá trị mới || Xóa key trong cache || Khởi động lại cache || Không làm gì; TTL sẽ lo
+::e Xóa tránh được race khi hai bên ghi cập nhật cache sai thứ tự; lần đọc kế sẽ nạp dữ liệu mới.

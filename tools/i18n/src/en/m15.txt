@@ -1,0 +1,94 @@
+@@ redundancy-failover
+::metrics site=Site status | spof=SPOFs left
+## 1
+::title Lab: break things
+::text
+Start with the simple design and kill each component. Which failures take the whole site down? Those are your **single points of failure**.
+
+Then turn on the redundant design: two app servers in two **availability zones**, a standby database. Kill things again, including all of Zone A.
+::key Redundancy at every layer, spread across failure domains (machines → racks → zones → regions).
+::lab.title Failures and fixes
+::lab.red Redundant design (2 zones, standby DB)
+::lab.kApp Kill App A
+::lab.kCache Kill the cache
+::lab.kDb Kill the DB primary
+::lab.kZone Lose all of Zone A
+## 2
+::title How failover works
+::text
+**Failover** = detect the failure (missed heartbeats), decide (make sure the old primary is really gone, to avoid two primaries: "split brain"), then switch (promote the standby, update DNS or the connection endpoint).
+
+**Active-passive** keeps a warm spare. **Active-active** runs both and shares load, so there's no promotion step, but data must sync both ways. Test failover regularly, or it won't work when you need it.
+@@ rate-limiting
+::metrics in=Incoming | ok=Allowed | rej=Rejected (429) | srv=Server load
+## 1
+::title Why limit?
+::text
+One buggy script sends 400 requests per second, and everyone else's requests slow down or fail. Without limits, a single client can take down a shared service, by accident or on purpose.
+
+A **rate limiter** caps how many requests each client (user, API key, IP) can make per time period.
+## 2
+::title Lab: token bucket
+::text
+Each client has a **bucket** of tokens. Every request spends one; tokens refill at a steady rate up to the bucket size. Bursts are allowed up to the bucket size, but the long-run rate is capped.
+
+Raise the script's rate and watch rejections absorb it while normal users are unaffected.
+::key Token bucket: allows short bursts, enforces an average rate. It is what most API gateways use.
+::lab.title Bucket settings
+::lab.cap Bucket size (burst)
+::lab.refill Refill rate
+::lab.botRate Script sends
+## 3
+::title Algorithms & distributed limits
+::text
+With many API servers, each needs the same view of a client's usage. Keep counters in a shared store like **Redis** (atomic INCR with expiry, or a Lua script for token buckets), or give each server a local share of the limit.
+
+Limit at several layers: the edge (per IP), the gateway (per API key), and expensive endpoints (per user). Always return clear 429s so well-behaved clients back off.
+::note1.title Algorithms
+::note1.text
+token bucket    bursts OK, avg capped
+leaky bucket    smooth constant output
+fixed window    simple; 2× burst at edges
+sliding window  accurate, a bit costlier
+@@ timeouts-retries
+::metrics amp=Load on Payments | state=Payments status | user=Checkout
+## 1
+::title No timeout = stuck forever
+::text
+Payments gets slow. The order service waits for it with no timeout, so its threads pile up waiting until it can't serve anything, even requests that don't need payments. One slow dependency spreads failure upstream.
+
+**Every network call needs a timeout**, set from the dependency's normal p99.
+## 2
+::title Lab: the retry storm
+::text
+Payments is struggling: 60% of calls fail. With 3 immediate retries, every request becomes ~2.2 calls, so load more than doubles exactly when the service is weakest. It never recovers. This is a **retry storm**.
+
+Add **backoff with jitter** (wait 100 ms, 200, 400… plus randomness), a **retry budget**, and a **circuit breaker** that stops calling a failing service for a while and fails fast.
+::key Retry only idempotent calls, with backoff, jitter and a budget. Let circuit breakers give sick services room to recover.
+::lab.title Client behaviour
+::lab.r Retries per failed call
+::lab.backoff Exponential backoff + jitter
+::lab.cb Circuit breaker
+::lab.budget Retry budget (max 10% extra)
+## 3
+::title Bulkheads & graceful degradation
+::text
+**Bulkheads**: give each dependency its own connection pool or thread limit, so a slow payments service can only exhaust its own pool, not the whole order service.
+
+**Graceful degradation**: when something is down, do less instead of failing: show cached recommendations, queue the payment for later, hide the reviews widget. Decide these fallbacks before the incident.
+@@ quiz
+::q Two app servers in the same rack share one power supply. What is still a SPOF?
+::o Nothing || The rack / power supply || The load balancer algorithm || DNS TTL
+::e Redundancy must span failure domains: racks, zones, regions.
+::q A token bucket with size 20 refilling 10/s allows…
+::o Exactly 10 req/s, no bursts || Bursts up to 20, then 10/s on average || 20 req/s forever || Unlimited bursts
+::e The bucket size sets the burst; the refill rate sets the long-run rate.
+::q Why add jitter to retry backoff?
+::o To make logs prettier || So many clients don’t retry at the exact same moments || To encrypt requests || To reduce timeouts
+::e Without jitter, clients synchronise and hit the service in waves.
+::q What does an open circuit breaker do?
+::o Retries faster || Fails calls immediately for a while, then sends trial requests || Doubles capacity || Caches all responses
+::e It protects both caller and callee and lets the dependency recover.
+::q Which calls are safe to retry automatically?
+::o All of them || Idempotent ones (or ones with idempotency keys) || Only POST || None
+::e Retrying a non-idempotent call can charge or create things twice.

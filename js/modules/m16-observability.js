@@ -1,4 +1,5 @@
 import { pct, num, table, grade } from '../util.js';
+import { tx } from '../i18n.js';
 
 const SYMPT = {
   slow: ['Checkout p99 went from 200 ms to 2 s', 'trace', 'A trace shows the time: 1.7 s inside the call to the fraud service.'],
@@ -99,7 +100,7 @@ The gap between 100% and the SLO is the **error budget**.`,
           return {
             state: { al: burn >= 6 ? 'bad' : burn > 1 ? 'hot' : 'ok', sli: burn > 1 ? 'hot' : undefined },
             m: { slo: '99.9% / 30 d', burn: [burn.toFixed(1) + '×', grade(burn, 1.01, 6)], left: [pct(left), grade(1 - left, 0.5, 0.9)], page: [page, burn >= 6 ? 'bad' : burn > 1 ? 'warn' : 'good'] },
-            out: `At ${burn.toFixed(1)}× burn, the whole month’s budget is gone in <b>${burn > 0 ? num(30 * 24 / burn) : '∞'} hours</b>.`,
+            out: tx(`At ${burn.toFixed(1)}× burn, the whole month’s budget is gone in <b>${burn > 0 ? num(30 * 24 / burn) : '∞'} hours</b>.`, `Với burn ${burn.toFixed(1)}×, ngân sách cả tháng cạn trong <b>${burn > 0 ? num(30 * 24 / burn) : '∞'} giờ</b>.`),
           };
         },
       },

@@ -1,0 +1,88 @@
+@@ batch-vs-stream
+::metrics mode=Mode | fresh=Result freshness | cost=Cost / complexity
+## 1
+::title Batch: big jobs on stored data
+::text
+**Batch processing** stores events first, then runs a job over a big chunk (last hour, last day). **MapReduce** splits the work: **map** tasks process slices in parallel, a **shuffle** groups results by key, and **reduce** tasks combine them.
+
+Simple to reason about, easy to re-run when code has a bug, and efficient. But results are only as fresh as the last run.
+## 2
+::title Stream: process as it happens
+::text
+**Stream processing** handles each event (or small window of events) as it arrives: fraud detection on a card swipe, live dashboards, recommendations that update with each click.
+
+Fresh results, but the job runs forever, must handle late and out-of-order events, and keeps state that has to survive crashes.
+## 3
+::title Lab: pick for the use case
+::text
+Choose each use case. Freshness requirements decide: if the answer is needed within seconds, stream it; otherwise batch is usually cheaper and simpler.
+
+Many companies run both (**Lambda architecture**) or treat everything as a stream and replay history when needed (**Kappa architecture**, often on Kafka).
+::key Ask “how fresh must the answer be?” before choosing batch or stream.
+::lab.title Use case
+::lab.u Need
+::lab.u.report Monthly revenue report
+::lab.u.fraud Block fraudulent card payments
+::lab.u.train Retrain a recommendation model nightly
+::lab.u.live Live “trending now” list
+@@ stream-windows
+::metrics win=Window | wait=Waits for stragglers | dropped=Late events dropped | delay=Result delay
+## 1
+::title Event time vs processing time
+::text
+Each event has an **event time** (when it happened) and a **processing time** (when your job sees it). Phones go offline, networks retry, partitions lag, so events arrive late and out of order.
+
+To count "clicks between 12:00 and 12:01" correctly, you must group by event time and decide how long to wait.
+::note1.text click at 12:00:58 (event time) → arrives 12:03:10 (phone was in a tunnel)
+## 2
+::title Lab: watermarks
+::text
+A **watermark** is the job's estimate that "no more events older than T will arrive". When the watermark passes the end of a window, the window's result is emitted.
+
+Slide it: a short wait gives fast but incomplete counts; a long wait is accurate but slow. **Tumbling** windows don't overlap, **sliding** windows do, **session** windows close after a gap of inactivity.
+::key Streaming is a trade-off between completeness and latency. Make it explicit with watermarks and a late-data policy.
+::lab.title Window settings
+::lab.w Window type
+::lab.w.tumbling Tumbling (fixed, no overlap)
+::lab.w.sliding Sliding (overlapping)
+::lab.w.session Session (gap-based)
+::lab.wm Watermark: wait for late events
+@@ event-sourcing-cqrs
+::metrics truth=Source of truth | views=Read models
+## 1
+::title Event sourcing
+::text
+Instead of storing only the current balance, store **every change** as an immutable event: Opened, Deposited 100, Withdrew 30. The current state is derived by replaying the events.
+
+You get a perfect audit trail, can answer "what was the balance last Tuesday?", and can fix bugs by replaying with corrected code.
+::note1.title Account 42
+::note1.text
+1 Opened         balance 0
+2 Deposited 100  balance 100
+3 Withdrew 30    balance 70
+## 2
+::title CQRS: many read models
+::text
+**CQRS** (Command Query Responsibility Segregation) separates writing from reading. Commands go through the write model; queries hit **read models** built for them: a balance table, a search index, an analytics store, each fed by the events.
+
+Each read model can be scaled, changed or **rebuilt from scratch** by replaying the log. The cost: read models are eventually consistent and there's more machinery.
+## 3
+::title Change data capture
+::text
+Not ready for full event sourcing? **CDC** reads the database's own replication log and turns every insert/update/delete into an event, with no app changes.
+
+It's the reliable way to keep a search index, cache, data warehouse or other services in sync with a database, instead of "dual writes" from the app that drift apart.
+::key One source of truth, many derived views fed by a log. If a view is wrong, rebuild it from the log.
+@@ quiz
+::q Blocking a fraudulent card payment before it completes needs…
+::o A nightly batch job || Stream processing || A monthly report || A bigger data lake
+::e The decision must be made within milliseconds of the event.
+::q What does a watermark represent?
+::o A copyright notice || The job’s estimate that all events up to time T have arrived || The maximum throughput || The Kafka offset
+::e When the watermark passes a window’s end, the window is emitted.
+::q In event sourcing, the source of truth is…
+::o The latest snapshot table || The append-only log of events || The cache || The search index
+::e Current state is derived by replaying events.
+::q Best way to keep Elasticsearch in sync with Postgres?
+::o The app writes to both (dual writes) || Change data capture from the Postgres WAL || Nightly full copy only || Manual exports
+::e CDC captures every committed change in order without dual-write drift.

@@ -1,0 +1,110 @@
+@@ storage-types
+::metrics kind=Storage type | access=Accessed as | best=Best for
+## 1
+::title Block storage
+::text
+**Block storage** looks like a raw hard drive attached to one machine. The operating system puts a file system on it. It is fast and low-latency, which is why databases run on it.
+
+Usually only one server mounts it at a time, and you pay for the size you provision, used or not.
+## 2
+::title File storage
+::text
+**File storage** is a shared file system over the network: folders and paths that many servers can mount at once (NFS, SMB, AWS EFS).
+
+Convenient for apps that expect a normal file system, but it gets slow and expensive at very large scale.
+## 3
+::title Object storage
+::text
+**Object storage** keeps whole files ("objects") under a key in a bucket, accessed over HTTP. It scales almost without limit, keeps several copies across datacenters, and is cheap per gigabyte.
+
+You can't edit part of an object in place, and latency is higher than a local disk. For user uploads, backups, logs and media, it's the default choice.
+::key Database for structured data, object storage for blobs, block storage underneath databases.
+::note1.title Object store
+::note1.text
+flat namespace: bucket + key
+PUT / GET / DELETE over HTTP
+11 nines durability, ~unlimited size
+cheap; ~10-100 ms latency
+## 4
+::title Distributed file systems
+::text
+Systems like **HDFS** and Google's **GFS/Colossus** split huge files into chunks (e.g. 128 MB) spread over many machines, with a metadata server tracking where each chunk lives.
+
+They power big-data processing. Object stores are built on the same ideas: chunking, replication and a metadata layer.
+@@ raid
+::metrics lvl=Level | cap=Usable capacity | tol=Disk failures survived | state=Array status
+## 1
+::title Why combine disks?
+::text
+A single disk eventually fails, and it has limited speed. **RAID** (Redundant Array of Independent Disks) combines several disks so they act as one, using three tricks:
+
+- **Striping**: split data across disks so they work in parallel (speed)
+- **Mirroring**: write identical copies (safety)
+- **Parity**: store a checksum that can rebuild any one lost disk (safety, cheaper than mirroring)
+## 2
+::title Lab: fail some disks
+::text
+Pick a level and fail disks one by one. **RAID 0** is fastest and uses all space, but one failure loses everything. **RAID 1** mirrors: very safe, little capacity. **RAID 5** survives one failure using parity, **RAID 6** survives two.
+
+**RAID 10** mirrors pairs and stripes across them: fast and safe, the common choice for databases. Try failing disks 1 and 2 (same pair) versus 1 and 3.
+::key RAID 0: speed only. RAID 1/10: safety by copies. RAID 5/6: safety by parity, cheaper but slower writes and long rebuilds.
+::lab.title Array
+::lab.lv RAID level
+::lab.lv.0 RAID 0
+::lab.lv.1 RAID 1
+::lab.lv.5 RAID 5
+::lab.lv.6 RAID 6
+::lab.lv.10 RAID 10
+::lab.f1 Disk 1 fails
+::lab.f2 Disk 2 fails
+::lab.f3 Disk 3 fails
+## 3
+::title Rebuilds, spares and backups
+::text
+After a failure the array runs **degraded** and must rebuild onto a replacement. Big disks take many hours, and the extra load can make a second disk fail. A **hot spare** starts the rebuild automatically.
+
+Use enterprise disks, monitor disk health (SMART), and plan for rebuild time. And remember: RAID protects against disk failure, **not** against deletion, corruption or ransomware. You still need backups.
+::note1.text Rebuilding a 16 TB disk can take a day or more, and stresses the others.
+## 4
+::title Beyond RAID: replicas & erasure coding
+::text
+Hardware or software RAID protects one machine. Large systems protect data **across machines and datacenters** instead: store 3 full replicas, or use **erasure coding** (like RAID 6 generalized: split into 10 data + 4 parity chunks on 14 different servers).
+
+Erasure coding gives high durability with about 1.4× overhead instead of 3×, which is how object stores stay cheap.
+@@ media-uploads
+::metrics app=App server bandwidth | time=Upload path
+## 1
+::title Uploading through the API
+::text The phone sends a 50 MB video to your API server, which then forwards it to object storage. Your app servers spend their bandwidth and memory shuffling bytes, and slow mobile uploads tie up connections for minutes.
+## 2
+::title Presigned URLs
+::text
+The API checks the user is allowed, then returns a **presigned URL**: a short-lived link that lets the phone PUT one specific object directly into the bucket.
+
+The heavy bytes never touch your servers. Large files can use multipart upload so a dropped connection resumes instead of restarting.
+## 3
+::title Process in the background
+::text
+When the upload lands, the bucket emits an event onto a **queue**. Workers pick it up to make thumbnails, transcode video into several resolutions, scan for malware, and mark the post ready.
+
+The user gets an instant "uploading… processing" response instead of waiting for transcoding.
+## 4
+::title Serve from the edge
+::text
+Views are served by a **CDN** in front of the bucket, with long cache times (the files never change; a new version gets a new key). The API only returns metadata and URLs.
+
+This pipeline (presign → direct upload → event → workers → CDN) is the backbone of every photo and video app.
+::key Keep big bytes off your app servers: direct upload in, CDN out, workers in between.
+@@ quiz
+::q Where should user-uploaded photos usually be stored?
+::o In the database as BLOBs || On the app server’s local disk || In object storage, with the URL in the database || In the cache
+::e Object storage is cheap, durable and scalable for blobs; the DB keeps metadata.
+::q Which RAID level survives any two disk failures?
+::o RAID 0 || RAID 5 || RAID 6 || RAID 10
+::e RAID 6 keeps two independent parity blocks.
+::q Why is RAID not a backup?
+::o It is too slow || It copies deletions and corruption instantly to all disks || It only works on SSDs || It needs a hot spare
+::e RAID protects against hardware failure, not against bad writes, deletion or ransomware.
+::q What is a presigned URL for?
+::o Caching HTML || Letting a client upload or download one object directly from storage, for a limited time || Encrypting the database || DNS failover
+::e The API authorizes once; the bytes then go straight between client and bucket.

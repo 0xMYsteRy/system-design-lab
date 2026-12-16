@@ -1,0 +1,272 @@
+@@ numbers-to-know
+::metrics op=Operation | real=Real time | human=If L1 = 1 second
+## 1
+::title Why memorize numbers?
+::text
+Every estimate depends on a few physical facts: how long it takes to read memory, read a disk, or send a packet across the world.
+
+You don't need exact values. You need the **order of magnitude**, because the gaps between them are huge: each row here is roughly 100 to 1,000 times slower than the one before.
+::key Memory is nanoseconds, SSD is microseconds, network and disks are milliseconds.
+## 2
+::title Memory is fast
+::text
+CPU caches answer in about **1 nanosecond**, main memory in about **100 ns**. Reading 1 MB sequentially from memory takes roughly 10 microseconds.
+
+This is why caches like Redis, which keep data in RAM, can answer in well under a millisecond.
+## 3
+::title Disks and the network are slow
+::text
+An SSD random read is about **100 µs**. A round trip inside one datacenter is about **0.5 ms**. An old spinning disk seek is **10 ms**. A round trip from Vietnam to the US is about **150 ms**, fixed by the speed of light.
+
+Doing several cross-ocean round trips per page load is a design bug, not a tuning issue.
+::key You can buy faster CPUs. You cannot buy a faster speed of light. Move data closer instead.
+## 4
+::title Sizes and powers of two
+::text
+Round aggressively: a day has 86,400 seconds, call it **100,000**. A million requests per day is therefore about **10 per second**.
+
+Know the size of common objects. These two tables, plus the latency ladder, cover most interview estimates.
+::key **1M requests/day ≈ 12 req/s.** Memorize this one; you will use it constantly.
+::note1.title Sizes
+::note1.text
+2^10 ≈ 1 thousand   KB
+2^20 ≈ 1 million    MB
+2^30 ≈ 1 billion    GB
+2^40 ≈ 1 trillion   TB
+2^50                PB
+::note2.title Typical objects
+::note2.text
+char (UTF-8 ASCII)   1 B
+UUID / ID           16 B
+tweet-sized text  ~300 B
+web page HTML     ~100 KB
+photo (compressed)   2 MB
+1 min HD video     ~50 MB
+::note3.title Time
+::note3.text
+1 day   = 86,400 s
+        ≈ 10^5 s
+1 month ≈ 2.5M s
+1 year  ≈ 30M s
+## 5
+::title Lab: feel the scale
+::text
+Scale everything so that an L1 cache read takes one second, and the differences become intuitive. Pick each operation in turn.
+
+Keep this picture in mind when someone suggests "just call the other service" inside a loop.
+::lab.title Pick an operation
+::lab.op Operation
+::lab.op.l1 L1 cache read
+::lab.op.ram RAM read
+::lab.op.ssd SSD random read
+::lab.op.dc Network, same datacenter
+::lab.op.hdd Disk seek (HDD)
+::lab.op.ocean Round trip across an ocean
+@@ napkin-traffic
+::metrics avg=Average QPS | peak=Peak QPS | servers=Servers needed
+## 1
+::title Step 1: clarify
+::text
+Estimation is a workflow: **clarify, assume, calculate, validate**. First, ask what the numbers are. If the interviewer won't say, propose them.
+
+Let's size a social app: **10 million daily active users (DAU)**.
+::key State every assumption out loud. A wrong assumption that is visible is easy to fix; a hidden one ruins the answer.
+::note1.title Ask before you calculate
+::note1.text
+How many daily active users?
+How many requests does one user make?
+Read-heavy or write-heavy?
+When is the peak, and how big?
+## 2
+::title Step 2: assume
+::text
+Make simple, round assumptions. Each user opens the app a few times and makes about **20 requests a day**. Traffic peaks in the evening at about **3× the average**.
+
+A typical app server running a simple API can handle on the order of **1,000 requests per second**.
+::note1.title Assumptions
+::note1.text
+DAU                   10M
+requests per user     20 / day
+peak traffic          3× average
+one server handles    1,000 req/s
+## 3
+::title Step 3: calculate QPS
+::text
+Requests per day divided by seconds per day. Use **10^5** for the seconds: 200M ÷ 100K = **2,000 requests per second** on average (the exact answer is 2,315; close enough).
+
+Peak is what you must survive, so multiply: about **6,000–7,000 req/s**.
+::note1.title Math
+::note1.text
+10M × 20 = 200M requests/day
+200M ÷ 100,000 s ≈ 2,000 req/s average
+× 3 peak        ≈ 6,000 req/s peak
+## 4
+::title Step 3: servers
+::text
+Divide peak QPS by what one server can handle, then add **headroom**. Servers at 100% are slow (remember queues), so target about 70%.
+
+Add a little more so you can lose a server or a whole zone during the peak.
+::note1.title Servers
+::note1.text
+7,000 ÷ 1,000 = 7 at 100% busy
+run at ~70% → 10 servers
++ spares for failure → ~12
+## 5
+::title Lab: size your own app
+::text
+Try a small startup (100K users) and a giant (500M users). Notice that a small app fits on **two servers** (two only for redundancy), while the giant needs hundreds.
+
+Change the per-server capacity too: a heavy endpoint that handles only 200 req/s changes the answer a lot.
+::lab.title Traffic calculator
+::lab.dau Daily active users
+::lab.rpu Requests per user per day
+::lab.peak Peak ÷ average
+::lab.cap One server handles
+## 6
+::title Step 4: validate
+::text
+Sanity-check the result. Does 12 servers for 10M users sound plausible? Yes. If you had gotten 12,000 servers, you probably slipped a factor of 1,000 somewhere.
+
+Compare with known systems and rules of thumb, and say which assumption the answer is most sensitive to.
+::key Round numbers, show your work, state assumptions, sanity-check. The process matters more than the exact digits.
+::note1.title Rules of thumb
+::note1.text
+read : write often 10:1 to 100:1
+peak ≈ 2–3× average (spiky apps more)
+80% of traffic hits 20% of data
+one box: ~1K-10K simple req/s
+@@ napkin-storage
+::metrics day=New data / day | total=Total stored | in=Upload bandwidth | out=Download bandwidth
+## 1
+::title Text is small
+::text
+Start with what one record looks like and add up its fields. A short text post with its IDs and timestamp is about **half a kilobyte**.
+
+20 million posts a day is only **10 GB per day**. Text rarely drives storage cost.
+::note1.title One post
+::note1.text
+id 8B + user 8B + time 8B + text ~300B
+≈ 0.5 KB with overhead
+10M users × 2 posts = 20M posts/day
+20M × 0.5 KB = 10 GB/day
+## 2
+::title Media is huge
+::text
+If one post in five has a 2 MB photo, that is **8 TB per day**: 800 times more than all the text.
+
+This is why photos and videos go to cheap **object storage**, while the database keeps only metadata and a URL.
+::key Find the biggest term and estimate it carefully. Small terms can be rounded away.
+::note1.title Photos
+::note1.text
+20% of posts have a 2 MB photo
+20M × 0.2 × 2 MB = 8 TB/day
+800× more than the text!
+## 3
+::title Retention and replication
+::text
+Multiply by how long you keep data (**retention**) and how many copies you store (**replication**, usually 3 for durability).
+
+A modest 8 TB per day becomes **45 petabytes** of raw disk after five years with three copies.
+::note1.title Over time
+::note1.text
+8 TB/day × 365 = ~3 PB per year
+keep 5 years       = 15 PB
+× 3 copies         = 45 PB raw
+## 4
+::title Bandwidth: in and out
+::text
+**Ingress** (uploads) is the daily volume spread over a day. **Egress** (downloads) is usually far bigger, because each item is viewed many times.
+
+Egress is often the largest cloud bill item. That is a big reason to serve media from a CDN.
+::note1.title Bandwidth
+::note1.text
+ingress: 8 TB / 86,400 s ≈ 93 MB/s
+egress: each photo viewed ~30×
+        ≈ 2.8 GB/s ≈ 22 Gbps
+## 5
+::title Lab: storage calculator
+::text
+Try a messaging app (no media, many small posts) and then a video app (10% media at 50 MB). Watch which number explodes.
+
+Book practice problems use exactly this shape: a URL shortener, a messaging app, a video upload service.
+::lab.title Size the storage
+::lab.dau Daily active users
+::lab.posts Posts per user per day
+::lab.media Posts with media
+::lab.size Average media size
+::lab.years Keep data for
+::lab.rep Copies (replication)
+::lab.views Views per item
+@@ availability-math
+::metrics avail=System availability | down=Downtime allowed
+## 1
+::title Counting nines
+::text
+**Availability** is the fraction of time the system works. People describe it in "nines". Each extra nine cuts allowed downtime by 10×, and usually costs much more to achieve.
+
+99.9% sounds perfect but allows almost **9 hours** of outage a year.
+::note1.title Availability → downtime per year
+::note1.text
+99%       "two nines"    3.65 days
+99.9%     "three nines"  8.8 hours
+99.99%    "four nines"   53 minutes
+99.999%   "five nines"   5.3 minutes
+## 2
+::title Series: every link must work
+::text
+When a request needs **every** component, the availabilities **multiply**. Three parts that are each 99.9%-ish combine to something worse than any of them.
+
+A microservice call chain 10 services deep, each 99.9%, is only **99%** available.
+::key Series makes things worse: A_total = A1 × A2 × A3 …
+::note1.text 0.9999 × 0.999 × 0.9995 = 0.9984 → 99.84%
+## 3
+::title Parallel: any spare will do
+::text
+When **any one** of several copies is enough, the system fails only if all of them fail at once. Unavailabilities multiply, which makes them tiny.
+
+Three app servers at 99.9% each give an app tier of about nine nines (if their failures are independent).
+::key Parallel makes things better: A = 1 − (1 − A)ⁿ
+::note1.text
+P(all 3 apps down) = 0.001³ = 10⁻⁹
+→ app tier ≈ 99.9999999%
+## 4
+::title Lab: build for four nines
+::text
+Start with one app server and one database. Add app servers, then add a database standby. Can you reach **99.99%**?
+
+Now add services called in series. Watch how quickly a long call chain eats all the reliability you just bought.
+::lab.title Availability calculator
+::lab.apps App servers (parallel)
+::lab.app Each app server
+::lab.dbs Database has a standby (failover)
+::lab.chain Extra services called in series
+## 5
+::title Error budgets
+::text
+The allowed downtime is a **budget** you can spend. Teams use it to balance speed and safety: while budget remains, ship features; when it runs out, focus on reliability.
+
+This turns "how reliable should we be?" into a number everyone can see.
+::key 100% is the wrong target. Pick a number users actually notice, then spend the rest on moving fast.
+::note1.title Error budget for 99.9% per month
+::note1.text
+30 days × 24 h × 60 min = 43,200 min
+budget = 0.1% = 43 minutes of failure
+
+spent 30 min in an incident?
+→ slow down risky releases this month
+@@ quiz
+::q Roughly how many requests per second is 100 million requests per day?
+::o About 100 || About 1,000 || About 10,000 || About 100,000
+::e 100M ÷ ~100,000 seconds per day ≈ 1,000 req/s (exactly 1,157).
+::q Which is the slowest?
+::o Reading 1 MB from RAM || An SSD random read || A round trip within one datacenter || A round trip from Asia to the US
+::e A cross-ocean round trip is about 150 ms, limited by the speed of light. The others are micro- to sub-millisecond.
+::q A photo app stores 8 TB of new photos a day, keeps them 5 years, with 3 copies. Raw storage is about…
+::o 120 TB || 4.5 PB || 45 PB || 450 PB
+::e 8 TB × 365 × 5 ≈ 14.6 PB, × 3 copies ≈ 44 PB.
+::q Three services each 99.9% available are called one after another. The chain is about…
+::o 99.97% || 99.9% || 99.7% || 97%
+::e Series multiplies: 0.999³ ≈ 0.997 = 99.7%.
+::q Why add headroom (target ~70% load) when counting servers?
+::o Servers cost less at 70% || Latency explodes near 100% utilization, and you need spare capacity when a server fails || Cloud providers require it || It makes caching work
+::e Queues grow sharply near full utilization, and you must absorb the loss of a machine or a zone during the peak.

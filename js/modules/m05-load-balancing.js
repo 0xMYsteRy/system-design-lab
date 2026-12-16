@@ -1,4 +1,5 @@
 import { num, ms, pct, table, grade, rng, hash32 } from '../util.js';
+import { tx } from '../i18n.js';
 
 const basics = {
   id: 'lb-basics',
@@ -205,14 +206,14 @@ const l4l7 = {
               set: { api: { sub: 'any traffic' }, web: { sub: 'any traffic' }, img: { sub: 'any traffic' } },
               flows: [['u', 'lb', 'req', { rate: 2.4 }], ['lb', 'api', 'req', { rate: 0.8 }], ['lb', 'web', 'req', { rate: 0.8 }], ['lb', 'img', 'req', { rate: 0.8 }]],
               m: { mode: 'Layer 4', sees: 'IP + port only', dropped: '—' },
-              out: 'Forwards whole TCP connections. Very fast and protocol-agnostic, but it cannot route by URL, and TLS stays end-to-end.',
+              out: tx('Forwards whole TCP connections. Very fast and protocol-agnostic, but it cannot route by URL, and TLS stays end-to-end.', 'Chuyển tiếp nguyên kết nối TCP. Rất nhanh và không phụ thuộc giao thức, nhưng không định tuyến theo URL được, và TLS vẫn đi xuyên suốt.'),
             };
           }
           return {
             set: { api: { sub: '/api/*' }, web: { sub: '/*' }, img: { sub: '/img/*' } },
             flows: [['u', 'lb', 'req', { rate: 2.4 }], ['lb', 'api', 'req', { rate: 1.2, edge: { label: '/api' } }], ['lb', 'web', 'req', { rate: 0.8 }], ['lb', 'img', 'read', { rate: 0.5, edge: { label: '/img' } }]],
             m: { mode: 'Layer 7', sees: v.tls ? 'URL, headers, cookies' : ['Needs TLS terminated', 'warn'], dropped: '—' },
-            out: v.tls ? 'Reads each HTTP request: route by path, host or header, add auth checks, retries, compression and caching.' : 'To read HTTP inside HTTPS, an L7 balancer must decrypt it: turn on TLS termination.',
+            out: v.tls ? tx('Reads each HTTP request: route by path, host or header, add auth checks, retries, compression and caching.', 'Đọc từng request HTTP: định tuyến theo path, host hoặc header, thêm kiểm tra xác thực, retry, nén và cache.') : tx('To read HTTP inside HTTPS, an L7 balancer must decrypt it: turn on TLS termination.', 'Để đọc HTTP bên trong HTTPS, load balancer L7 phải giải mã nó: hãy bật TLS termination.'),
           };
         },
       },

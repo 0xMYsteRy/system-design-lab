@@ -1,4 +1,5 @@
 import { num, bytes, pct, ms, table, grade, clamp } from '../util.js';
+import { tx } from '../i18n.js';
 
 /* ---------- Rate limiter ---------- */
 const limiter = {
@@ -45,10 +46,10 @@ A rejected request gets **429 Too Many Requests** with \`Retry-After\` and \`X-R
         run(v) {
           const L = v.limit, keys = v.keys * 1e6;
           const d = {
-            fixed: { burst: 2 * L, per: 16, note: 'A client can send the full limit at 0:59 and again at 1:00: <b>2× the limit</b> in two seconds.' },
-            log: { burst: L, per: L * 16, note: 'Exact, but stores a timestamp for every request in the window, so memory grows with the limit.' },
-            slide: { burst: Math.round(L * 1.03), per: 32, note: 'Weights the previous window’s count by how much of it still overlaps. Two counters per key, error of a few percent.' },
-            bucket: { burst: Math.round(L * 1.25), per: 24, note: 'Allows a short burst up to the bucket size, then holds the average to the refill rate. Most API gateways use this.' },
+            fixed: { burst: 2 * L, per: 16, note: tx('A client can send the full limit at 0:59 and again at 1:00: <b>2× the limit</b> in two seconds.', 'Một client có thể gửi hết giới hạn lúc 0:59 và lại gửi hết lúc 1:00: <b>gấp 2 giới hạn</b> trong hai giây.') },
+            log: { burst: L, per: L * 16, note: tx('Exact, but stores a timestamp for every request in the window, so memory grows with the limit.', 'Chính xác, nhưng lưu timestamp cho mọi request trong cửa sổ, nên memory tăng theo giới hạn.') },
+            slide: { burst: Math.round(L * 1.03), per: 32, note: tx('Weights the previous window’s count by how much of it still overlaps. Two counters per key, error of a few percent.', 'Nhân số đếm của cửa sổ trước theo phần còn chồng lên. Hai bộ đếm mỗi key, sai số vài phần trăm.') },
+            bucket: { burst: Math.round(L * 1.25), per: 24, note: tx('Allows a short burst up to the bucket size, then holds the average to the refill rate. Most API gateways use this.', 'Cho phép bùng nổ ngắn tới kích thước bucket, rồi giữ trung bình ở tốc độ nạp. Hầu hết API gateway dùng cách này.') },
           }[v.alg];
           const mem = keys * (d.per + 48);
           return {
@@ -56,7 +57,7 @@ A rejected request gets **429 Too Many Requests** with \`Retry-After\` and \`X-R
             state: { gw: d.burst > L * 1.5 ? 'hot' : undefined },
             flows: [['c', 'gw', 'req', { rate: 3 }], ['gw', 'api', 'req', { rate: d.burst > L * 1.5 ? 2.6 : 1.6 }], ['gw', 'c', 'fail', { rate: d.burst > L * 1.5 ? 0.4 : 1.2, failAt: 0.3 }]],
             m: { burst: [num(d.burst) + ' req', d.burst > L * 1.5 ? 'bad' : d.burst > L * 1.1 ? 'warn' : 'good'], mem: [bytes(mem), grade(mem, 20e9, 100e9)], lat: '—' },
-            out: table([['Per-key state', d.per + ' B + key'], ['Total for ' + num(keys) + ' keys', bytes(mem)]]) + d.note,
+            out: table([[tx('Per-key state', 'State mỗi key'), d.per + ' B + key'], [tx('Total for ' + num(keys) + ' keys', 'Tổng cho ' + num(keys) + ' key'), bytes(mem)]]) + d.note,
           };
         },
       },
@@ -85,10 +86,10 @@ Switch algorithms and watch the worst-case burst and the memory for millions of 
             flows: [['c', 'gw', 'req', { rate: 3 }], ['gw', 'api', 'req', { rate: 1.8 }], ...(v.mode === 'local' ? [] : [['gw', 'r', v.mode === 'central' ? 'read' : 'async', { rate: v.mode === 'central' ? 2.6 : 0.6 }]])],
             m: { burst: [over.toFixed(1) + '× the limit', over > 2 ? 'bad' : over > 1.2 ? 'warn' : 'good'], mem: '—', lat: [ms(lat), lat > 0.5 ? 'warn' : 'good'] },
             out: v.mode === 'local'
-              ? `Each gateway counts alone. A client spread across ${n} gateways can get up to <b>${n}× its limit</b>.`
+              ? tx(`Each gateway counts alone. A client spread across ${n} gateways can get up to <b>${n}× its limit</b>.`, `Mỗi gateway đếm riêng. Một client rải trên ${n} gateway có thể được tới <b>${n} lần giới hạn</b>.`)
               : v.mode === 'central'
-                ? 'Exact, but every request makes a Redis round trip. Use one atomic Lua script (or INCR with EXPIRE) so two gateways can’t both read "99" and both allow request 100.'
-                : `Gateways count locally and push deltas every ${v.sync} s. Overshoot is bounded by what can slip through between syncs, and Redis load drops by orders of magnitude.`,
+                ? tx('Exact, but every request makes a Redis round trip. Use one atomic Lua script (or INCR with EXPIRE) so two gateways can’t both read "99" and both allow request 100.', 'Chính xác, nhưng request nào cũng tốn một round trip tới Redis. Dùng một Lua script nguyên tử (hoặc INCR kèm EXPIRE) để hai gateway không cùng đọc "99" rồi cùng cho request thứ 100 qua.')
+                : tx(`Gateways count locally and push deltas every ${v.sync} s. Overshoot is bounded by what can slip through between syncs, and Redis load drops by orders of magnitude.`, `Gateway đếm cục bộ và đẩy phần chênh mỗi ${v.sync} s. Mức vượt bị giới hạn bởi lượng lọt qua giữa hai lần đồng bộ, và tải lên Redis giảm hàng bậc độ lớn.`),
           };
         },
       },
@@ -170,9 +171,9 @@ Separate queues mean a slow SMS gateway can't hold up push notifications, and ea
             state: { pe: p > 0.5 ? 'bad' : p > 0 ? 'hot' : undefined, qe: v.retry === 'backoff' && p > 0.3 ? 'hot' : undefined },
             flows: [['ns', 'qe', 'async', { rate: 1.2 }], ['qe', 'wk', 'async', { rate: 1.2 }], ['wk', 'pe', 'req', { rate: Math.min(5, 1.2 * load), fail: p }]],
             m: { ok: [pct(ok, 1), ok > 0.999 ? 'good' : ok > 0.95 ? 'warn' : 'bad'], dup: [num(dup), dup > 1000 ? 'bad' : dup > 0 ? 'warn' : 'good'], load: [load.toFixed(1) + '×', storm ? 'bad' : load > 1.5 ? 'warn' : 'good'] },
-            out: (storm ? 'Immediate retries pile load onto a provider that is already failing. ' : '') +
-              (v.retry === 'backoff' ? 'Backoff spreads retries over minutes, so short outages heal before attempts run out. Messages wait in the queue meanwhile. ' : '') +
-              (v.dedupe ? 'Each notification carries an id; workers record "sent" and skip ids they have seen, so a timeout-then-retry never sends twice.' : 'Some failures are timeouts where the email actually went out. Retrying those without an idempotency key sends duplicates.'),
+            out: (storm ? tx('Immediate retries pile load onto a provider that is already failing. ', 'Retry ngay lập tức dồn tải lên một nhà cung cấp vốn đang lỗi. ') : '') +
+              (v.retry === 'backoff' ? tx('Backoff spreads retries over minutes, so short outages heal before attempts run out. Messages wait in the queue meanwhile. ', 'Backoff rải retry ra nhiều phút, nên sự cố ngắn kịp lành trước khi hết lượt thử. Message chờ trong queue trong lúc đó. ') : '') +
+              (v.dedupe ? tx('Each notification carries an id; workers record "sent" and skip ids they have seen, so a timeout-then-retry never sends twice.', 'Mỗi thông báo mang một id; worker ghi lại "đã gửi" và bỏ qua id đã thấy, nên timeout rồi retry không bao giờ gửi hai lần.') : tx('Some failures are timeouts where the email actually went out. Retrying those without an idempotency key sends duplicates.', 'Một số lỗi là timeout trong khi email thực ra đã đi. Retry những cái đó mà không có idempotency key sẽ gửi trùng.')),
           };
         },
       },
@@ -240,7 +241,7 @@ The design trick is to do the expensive work (counting and ranking) **offline**,
             state: { ac: origin > 150000 ? 'hot' : undefined, cdn: v.hit === 0 ? 'dim' : undefined },
             flows: [['u', 'cdn', 'req', { rate: Math.min(5, rps / 20000) }], ['cdn', 'ac', 'miss', { rate: Math.min(5, origin / 20000) }], ['ac', 'idx', 'read', { rate: Math.min(5, origin / 20000) }]],
             m: { rps: num(rps), origin: [num(origin), grade(origin, 50000, 150000)], p99: [ms(p99), grade(p99, 60, 100)] },
-            out: `${num(v.dau * 1e6)} users × 10 searches × ~10 keystrokes = ${num(keys)} lookups a day. Debouncing drops keystrokes typed in quick succession; caching short popular prefixes ("a", "be", "wea") at the edge removes most of the rest.`,
+            out: tx(`${num(v.dau * 1e6)} users × 10 searches × ~10 keystrokes = ${num(keys)} lookups a day. Debouncing drops keystrokes typed in quick succession; caching short popular prefixes ("a", "be", "wea") at the edge removes most of the rest.`, `${num(v.dau * 1e6)} người dùng × 10 lượt tìm × ~10 phím gõ = ${num(keys)} lần tra mỗi ngày. Debounce bỏ các phím gõ liên tiếp nhanh; cache tiền tố ngắn phổ biến ("a", "be", "wea") ở edge loại phần lớn số còn lại.`),
           };
         },
       },
@@ -320,7 +321,7 @@ const crawler = {
             state: { dl: limit === 'fetchers' ? 'hot' : undefined, fr: limit === 'politeness' ? 'hot' : undefined },
             flows: [['fr', 'dl', 'req', { rate: Math.min(5, pps / 250) }], ['dl', 'web', 'req', { rate: Math.min(5, pps / 250) }]],
             m: { pps: [num(pps), pps >= 400 ? 'good' : pps >= 200 ? 'warn' : 'bad'], month: [num(month), month >= 1e9 ? 'good' : 'warn'], mem: '—' },
-            out: table([['Fetchers allow', num(byWorkers) + ' pages/s'], ['Politeness allows', num(byPolite) + ' pages/s'], ['Bottleneck', limit]]) + (limit === 'politeness' ? 'More fetchers won’t help: you need more distinct hosts in the frontier, so work spreads across many sites.' : 'Fetching is network-bound, so many concurrent fetches per machine (async I/O) is cheap.'),
+            out: table([[tx('Fetchers allow', 'Fetcher cho phép'), num(byWorkers) + tx(' pages/s', ' trang/s')], [tx('Politeness allows', 'Lịch sự cho phép'), num(byPolite) + tx(' pages/s', ' trang/s')], [tx('Bottleneck', 'Nút thắt'), tx(limit, limit === 'politeness' ? 'sự lịch sự' : 'số fetcher')]]) + (limit === 'politeness' ? tx('More fetchers won’t help: you need more distinct hosts in the frontier, so work spreads across many sites.', 'Thêm fetcher không giúp được: bạn cần thêm host khác nhau trong frontier, để việc rải ra nhiều site.') : tx('Fetching is network-bound, so many concurrent fetches per machine (async I/O) is cheap.', 'Việc tải bị giới hạn bởi mạng, nên chạy nhiều lượt tải đồng thời trên mỗi máy (async I/O) rất rẻ.')),
           };
         },
       },
@@ -346,7 +347,7 @@ Find the settings that reach 400 pages per second, and see which limit bites.`,
             state: { seen: bits / 8 > 100e9 ? 'hot' : undefined },
             flows: [['parse', 'seen', 'read', { rate: 2.4 }], ['seen', 'fr', 'data', { rate: 2.4 * (1 - 0.7) }]],
             m: { pps: '—', month: '—', mem: [bytes(bits / 8), grade(bits / 8, 50e9, 200e9)] },
-            out: table([['Bloom filter', bytes(bits / 8)], ['Exact set of URLs (~60 B each)', bytes(exact)], ['Bits per URL', (bits / n).toFixed(1)]]) + `A Bloom filter never says "new" for a URL it has seen, but says "seen" for ${pct(p, p < 0.01 ? 1 : 0)} of new URLs. For a crawler, skipping a few new pages is fine.`,
+            out: table([['Bloom filter', bytes(bits / 8)], [tx('Exact set of URLs (~60 B each)', 'Tập URL chính xác (~60 B mỗi cái)'), bytes(exact)], [tx('Bits per URL', 'Số bit mỗi URL'), (bits / n).toFixed(1)]]) + tx(`A Bloom filter never says "new" for a URL it has seen, but says "seen" for ${pct(p, p < 0.01 ? 1 : 0)} of new URLs. For a crawler, skipping a few new pages is fine.`, `Bloom filter không bao giờ nói "mới" với URL đã gặp, nhưng nói "đã gặp" với ${pct(p, p < 0.01 ? 1 : 0)} số URL mới. Với crawler, bỏ qua vài trang mới là chấp nhận được.`),
           };
         },
       },
@@ -429,7 +430,7 @@ Any node can act as **coordinator** for a request: it hashes the key, finds the 
           return {
             set, state, flows,
             m: { w: [wOk ? 'accepted' : 'rejected', wOk ? 'good' : 'bad'], r: [rOk ? 'served' : 'failing', rOk ? 'good' : 'bad'], cons: [strong ? 'strong (R+W>N)' : 'eventual', strong ? 'good' : 'warn'], lat: ms(Math.max(lat(W), lat(R))) },
-            out: `N=${N}, W=${W}, R=${R}: ${strong ? 'every read quorum overlaps every write quorum, so a read always sees the latest acknowledged write.' : 'a read may hit only replicas that missed the latest write; they catch up later.'} ${!wOk || !rOk ? 'Not enough live replicas: requests fail (or use hinted handoff, next step).' : `Survives ${alive - Math.max(W, R)} more replica failure(s).`}`,
+            out: tx(`N=${N}, W=${W}, R=${R}: ${strong ? 'every read quorum overlaps every write quorum, so a read always sees the latest acknowledged write.' : 'a read may hit only replicas that missed the latest write; they catch up later.'} ${!wOk || !rOk ? 'Not enough live replicas: requests fail (or use hinted handoff, next step).' : `Survives ${alive - Math.max(W, R)} more replica failure(s).`}`, `N=${N}, W=${W}, R=${R}: ${strong ? 'mọi quorum đọc đều giao với mọi quorum ghi, nên lượt đọc luôn thấy lượt ghi đã xác nhận mới nhất.' : 'lượt đọc có thể chỉ chạm các replica đã lỡ lượt ghi mới nhất; chúng sẽ bắt kịp sau.'} ${!wOk || !rOk ? 'Không đủ replica còn sống: request thất bại (hoặc dùng hinted handoff, bước sau).' : `Chịu được thêm ${alive - Math.max(W, R)} replica hỏng.`}`),
           };
         },
       },
@@ -506,10 +507,10 @@ Simple, until the network times out halfway.`,
             flows: [['buyer', 'pay', 'req', { rate: 1 }], ['pay', 'psp', 'req', { rate: 1 + v.retries * t * 10, fail: t * 4 }], ...(v.idem ? [['pay', 'idem', 'read', { rate: 1 }]] : []), ['pay', 'led', 'write', { rate: 0.9 }]],
             m: { dup: [num(dup), dup > 0 ? 'bad' : 'good'], unk: [num(unk), unk > 1000 ? 'bad' : unk > 0 ? 'warn' : 'good'], risk: ['$' + num((dup + unk) * avg), dup + unk > 0 ? 'bad' : 'good'] },
             out: v.idem
-              ? 'Each attempt carries the same key (e.g. the order id). The processor returns the stored result for a repeated key instead of charging again, so retrying is always safe.'
+              ? tx('Each attempt carries the same key (e.g. the order id). The processor returns the stored result for a repeated key instead of charging again, so retrying is always safe.', 'Mọi lần thử mang cùng một key (ví dụ mã đơn hàng). Bên xử lý trả về kết quả đã lưu cho key lặp lại thay vì trừ tiền lần nữa, nên retry luôn an toàn.')
               : v.retries
-                ? 'A timeout doesn’t mean "failed": about half of these charges went through. Retrying them without a key charges the customer twice.'
-                : 'Without retries, timed-out payments are stuck in an unknown state until someone checks with the processor.',
+                ? tx('A timeout doesn’t mean "failed": about half of these charges went through. Retrying them without a key charges the customer twice.', 'Timeout không có nghĩa là "thất bại": khoảng một nửa số khoản trừ này đã thành công. Retry chúng mà không có key là trừ tiền khách hai lần.')
+                : tx('Without retries, timed-out payments are stuck in an unknown state until someone checks with the processor.', 'Không retry thì các thanh toán bị timeout kẹt ở trạng thái không rõ cho tới khi có người hỏi lại bên xử lý.'),
           };
         },
       },

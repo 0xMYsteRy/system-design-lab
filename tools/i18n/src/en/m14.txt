@@ -1,0 +1,94 @@
+@@ solid
+::metrics p=Principle | touch=Files changed for a new feature
+## 1
+::title S: single responsibility
+::text
+"A class should have one reason to change." This **OrderManager** validates, prices, charges, emails and renders PDFs. A change to the email template risks breaking payments, and five teams edit one file.
+
+The same idea applies at every level: a function, a class, a module, a whole service.
+## 2
+::title Split by responsibility
+::text
+Each piece now has **high cohesion** (everything inside belongs together) and **low coupling** (pieces know little about each other). Checkout just coordinates them.
+
+This is exactly the reasoning behind splitting a system into services: one responsibility, one owner, one reason to change.
+## 3
+::title O: open for extension
+::text
+"Open for extension, closed for modification." Checkout depends on a **PaymentMethod** interface, not on concrete classes. Each method implements `pay(amount)` its own way (runtime polymorphism).
+
+This is the **strategy pattern**. At system scale it becomes a **plugin architecture**.
+## 4
+::title Lab: add a payment method
+::text Add BankTransfer under each design. With a switch statement you edit Checkout and every place that switches on the type. With the interface, you add one class and register it.
+::lab.title Design
+::lab.d Checkout is written with…
+::lab.d.switch A big switch(paymentType) statement
+::lab.d.strategy A PaymentMethod interface (strategy)
+::lab.add Add BankTransfer
+## 5
+::title L, I, D
+::text
+**Liskov substitution**: any implementation can replace another without breaking callers. **Interface segregation**: prefer several small interfaces to one fat one. **Dependency inversion**: high-level code depends on abstractions, and concrete pieces are injected, which also makes testing easy.
+
+In system design these become stable API contracts, small focused APIs, and services that depend on interfaces (queues, APIs) rather than each other's internals.
+::key SOLID is about one thing: making the next change cheap and safe.
+::note1.title The rest of SOLID
+::note1.text
+L  any PaymentMethod must behave
+   like one (no surprises)
+I  small interfaces: Refundable separate
+   from PaymentMethod
+D  Checkout depends on the interface;
+   concrete classes are injected
+@@ design-patterns
+::metrics pat=Pattern
+## 1
+::title Lab: pattern gallery
+::text Browse five patterns that appear in almost every codebase. Notice how each one mirrors an architecture idea: **strategy** ↔ pluggable algorithms, **observer** ↔ pub/sub, **adapter** ↔ anti-corruption layers around vendors, **decorator** ↔ middleware and sidecars.
+::key Patterns are a shared vocabulary. Use them when they remove duplication or coupling, not to decorate code.
+::lab.title Pattern
+::lab.p Pattern
+::lab.p.strategy Strategy
+::lab.p.observer Observer / pub-sub
+::lab.p.factory Factory
+::lab.p.adapter Adapter
+::lab.p.decorator Decorator
+@@ lld-parking-lot
+::metrics stage=Stage
+## 1
+::title Requirements
+::text LLD interviews test object modelling. Start exactly like system design: clarify the requirements and the scope. Nouns become candidate classes; verbs become methods.
+::note1.title Clarify first
+::note1.text
+- several levels, spots of 3 sizes
+- motorbike / car / truck
+- ticket at entry, pay at exit
+- hourly fee; may change by time of day
+- show free spots per level
+## 2
+::title Core classes
+::text
+**ParkingLot** has many **Levels**; a Level has many **Spots**. A **Ticket** links a Vehicle to a Spot with an entry time. **Vehicle** is a base type with subtypes (is-a), while the lot/level/spot chain is composition (has-a).
+
+Keep each class focused: Spot knows its size and whether it's free, nothing about money.
+## 3
+::title Extension points
+::text
+What will change? Pricing (weekend rates, monthly passes) and how spots are chosen (nearest to the exit, fill one level first). Make both **strategies** behind interfaces: open/closed in action.
+
+Finally, concurrency: two cars must not get the same spot. Assign spots atomically (a lock per level, or a compare-and-set on spot state).
+::key LLD = requirements → classes → relationships → extension points → concurrency. Same discipline as HLD, one zoom level down.
+@@ quiz
+::q A class handles validation, pricing, payment and email. Which principle does it violate?
+::o Liskov substitution || Single responsibility || Dependency inversion || None
+::e It has many reasons to change; split it by responsibility.
+::q Adding a payment type requires editing a big switch in Checkout. Which principle helps?
+::o Open/closed via a strategy interface || Interface segregation || DRY || YAGNI
+::e With an interface, new behaviour is a new class; existing code stays closed to modification.
+::q Wrapping the Stripe SDK in your own PaymentGateway interface is the…
+::o Observer pattern || Adapter pattern || Singleton pattern || Factory pattern
+::e An adapter translates a third-party API into your interface.
+::q In the parking lot design, what prevents two cars getting the same spot?
+::o More levels || Atomic spot assignment (lock or compare-and-set) || A FeePolicy strategy || Inheritance
+::e Concurrent assignment must be atomic.

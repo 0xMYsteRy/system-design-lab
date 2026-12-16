@@ -1,0 +1,124 @@
+@@ api-styles
+::metrics style=Style | calls=Calls for profile screen | kb=Bytes transferred
+## 1
+::title Lab: one screen, three styles
+::text
+A profile screen needs a name, an avatar and three recent posts. With **REST** that may be three calls returning full objects. **GraphQL** fetches exactly those fields in one round trip. **gRPC** sends compact binary messages, ideal between services.
+
+Most companies use REST for public APIs, gRPC internally, and sometimes GraphQL for rich frontends.
+::lab.title API style
+::lab.s Style
+::lab.s.rest REST + JSON
+::lab.s.graphql GraphQL
+::lab.s.grpc gRPC (Protobuf)
+## 2
+::title API design habits
+::text
+**Cursor pagination** stays fast and correct as data changes (offset pagination gets slow and skips rows). **Versioning** lets you change contracts without breaking old mobile apps that never update.
+
+**Idempotency keys**: the client sends a unique key with "create payment"; if it retries after a timeout, the server recognises the key and doesn't charge twice.
+::key Any request that can be retried must be safe to repeat. Design writes to be idempotent.
+::note1.title Habits that scale
+::note1.text
+cursor pagination: ?after=eyJpZCI6OTl9
+versioning: /v2/orders or a header
+idempotency key on POST /payments
+consistent errors: {code, message}
+rate limits + 429 responses
+@@ message-queues
+::metrics in=Jobs in / s | out=Jobs done / s | backlog=Backlog after 10 min | wait=Wait time
+## 1
+::title Doing slow work inline
+::text After checkout, the API sends a receipt email, resizes images and notifies the warehouse, all before responding. The user waits for all of it, and if the email provider is down, checkout fails.
+## 2
+::title Put it in a queue
+::text
+The API drops a message ("send receipt for order 812") into a **queue** and responds immediately. **Workers** pull messages and do the work at their own pace.
+
+The producer and consumer are **decoupled**: either can be slow, restarted or scaled independently, and a provider outage just makes messages wait.
+## 3
+::title Lab: keep up with the load
+::text
+Push arrivals above what the workers can handle and the backlog grows without limit. Add workers until it drains.
+
+A queue doesn't create capacity; it **smooths** bursts so you can size for the average instead of the peak. Watch **queue depth** and the age of the oldest message, and scale workers on them.
+::key Queues turn "the system is overloaded" into "the work is a bit delayed". Make sure consumers can catch up.
+::lab.title Throughput
+::lab.in Jobs arriving
+::lab.w Workers
+::lab.rate Each worker handles
+@@ pubsub-delivery
+::metrics g=Guarantee | dup=Duplicates | lost=Lost on crash
+## 1
+::title Queue vs topic
+::text
+In a **queue** (point-to-point), each message goes to **one** consumer: good for sharing work. In **publish-subscribe**, each message goes to **every** subscriber group: good for broadcasting events.
+
+Here one OrderPlaced event reaches email, inventory and analytics, each processing at its own speed. There is also **request-reply** over queues, for async RPC.
+## 2
+::title Lab: crash a consumer
+::text
+Crash the consumer under each guarantee. At-most-once loses the message. At-least-once redelivers it, so stock is decremented twice unless the consumer is **idempotent** (e.g. it records processed message IDs).
+
+"Exactly-once" in practice means at-least-once delivery plus idempotent or transactional processing.
+::key Assume every message can arrive twice and out of order. Design consumers so that is harmless.
+::lab.title Delivery
+::lab.g Guarantee
+::lab.g.most At-most-once
+::lab.g.least At-least-once
+::lab.g.exact Exactly-once (effectively)
+::lab.crash Inventory crashes mid-processing
+## 3
+::title Poison messages & DLQs
+::text
+A malformed message makes the consumer crash, get redelivered, crash again… blocking everything behind it. After N failed attempts, move it to a **dead letter queue** for humans to inspect, and let the rest flow.
+
+Also set message **TTLs**, monitor lag, and **partition** topics (by order ID, say) to scale consumers while keeping per-key order.
+## 4
+::title Kafka, RabbitMQ, SQS
+::text
+**Kafka** keeps messages in a durable, replayable log: consumers track their own position, so you can re-read history. **RabbitMQ** is a traditional broker with rich routing. **SQS/SNS** are managed queues and topics that need no operations.
+
+Pick by need: replay and streaming → Kafka; routing → RabbitMQ; simplicity on AWS → SQS/SNS.
+::note1.title Which one?
+::note1.text
+Kafka     durable log, replay, huge throughput,
+          ordered per partition
+RabbitMQ  flexible routing, classic queues
+SQS/SNS   fully managed, simple, scales itself
+Pub/Sub, Service Bus: cloud equivalents
+@@ realtime-updates
+::metrics tech=Technique | req=Requests / user / min | lat=Update delay | conn=Server connections
+## 1
+::title Pull vs push
+::text In the **pull** model, the client asks for updates. In the **push** model, the server sends them when they happen. HTTP was designed for pull, so real-time features need tricks or a different protocol.
+## 2
+::title Lab: four techniques
+::text
+Compare requests per minute and update delay. Short polling floods the server with mostly empty answers. Long polling, SSE and WebSockets deliver within milliseconds but keep a connection open per user.
+
+At 1 million online users that's 1 million open connections: you need servers tuned for many idle connections, and a way to know which server holds each user (see the chat case study).
+::key Use SSE for one-way feeds (notifications, live scores), WebSockets for two-way interaction (chat, games), polling only when updates are rare.
+::lab.title Technique
+::lab.t How the client gets messages
+::lab.t.poll Short polling
+::lab.t.long Long polling
+::lab.t.sse Server-Sent Events
+::lab.t.ws WebSockets
+::lab.users Online users
+@@ quiz
+::q A mobile screen needs fields from three services in one round trip with no extra data. Best fit?
+::o REST || GraphQL || Short polling || FTP
+::e GraphQL lets the client ask for exactly the fields it needs in one request.
+::q Jobs arrive at 300/s; 4 workers each handle 50/s. What happens?
+::o The backlog stays flat || The backlog grows by 100 jobs every second || Jobs are dropped || Workers speed up
+::e Capacity 200/s vs 300/s arrivals: 100/s more than can be processed, forever.
+::q With at-least-once delivery, what must consumers be?
+::o Fast || Idempotent || Stateless || Written in Go
+::e Messages can be delivered twice; processing twice must have the same effect as once.
+::q Where should a message that keeps crashing consumers go?
+::o Delete it silently || Retry forever || A dead letter queue after N attempts || The cache
+::e A DLQ unblocks the queue and keeps the message for inspection.
+::q Live sports scores pushed one way to millions of browsers. Simplest good option?
+::o WebSockets || Server-Sent Events || Short polling every 100 ms || gRPC
+::e SSE is simple one-way streaming over HTTP with built-in reconnection.

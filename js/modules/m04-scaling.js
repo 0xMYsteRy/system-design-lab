@@ -1,4 +1,5 @@
 import { num, pct, table, grade } from '../util.js';
+import { tx } from '../i18n.js';
 
 const SIZES = ['2 vCPU', '4 vCPU', '8 vCPU', '16 vCPU', '32 vCPU', '64 vCPU', '128 vCPU'];
 const SV = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8'];
@@ -60,7 +61,7 @@ The price is complexity: servers must not keep important state locally, and you 
               show: ['u', 'big'], set: { big: { label: 'One server', sub: SIZES[v.n - 1], bar: null, badge: null } }, state: { big: v.fail ? 'down' : undefined },
               flows: [['u', 'big', v.fail ? 'fail' : 'req', { rate: 2 }], ...(v.fail ? [] : [['big', 'u', 'res', { rate: 2 }]])],
               m: { cap: v.fail ? ['0 req/s', 'bad'] : num(cap) + ' req/s', cost: '$' + num(cost), spof: ['Total outage', 'bad'], limit: v.n >= 7 ? ['Reached!', 'bad'] : ['Largest machine sold', 'warn'] },
-              out: `Cost per 1K req/s: <b>$${num(cost / (cap / 1000))}</b>. Each doubling of size costs more than double.`,
+              out: tx(`Cost per 1K req/s: <b>$${num(cost / (cap / 1000))}</b>. Each doubling of size costs more than double.`, `Chi phí mỗi 1K req/s: <b>$${num(cost / (cap / 1000))}</b>. Mỗi lần gấp đôi kích thước tốn hơn gấp đôi tiền.`),
             };
           }
           const n = Math.min(8, v.n + 1);
@@ -70,7 +71,7 @@ The price is complexity: servers must not keep important state locally, and you 
             show: ['u', 'lb', ...ids], state: v.fail ? { s1: 'down' } : {}, set: {},
             flows: [['u', 'lb', 'req', { rate: 2.5 }], ...ids.map((s, i) => ['lb', s, v.fail && i === 0 ? 'fail' : 'req', { rate: v.fail && i === 0 ? 0.25 : 2.4 / alive }])],
             m: { cap: num(alive * 1000) + ' req/s', cost: '$' + num(n * 140 + 20), spof: [`Lose ${pct(1 / n)} capacity`, 'good'], limit: ['Practically none', 'good'] },
-            out: `Cost per 1K req/s stays flat: <b>$${num((n * 140 + 20) / n)}</b>.`,
+            out: tx(`Cost per 1K req/s stays flat: <b>$${num((n * 140 + 20) / n)}</b>.`, `Chi phí mỗi 1K req/s giữ nguyên: <b>$${num((n * 140 + 20) / n)}</b>.`),
           };
         },
       },
@@ -172,7 +173,7 @@ const autoscale = {
             set: Object.fromEntries(SV.map((s) => [s, { bar: util }])),
             flows: [['u', 'lb', 'req', { rate: 0.5 + t / 1500 }], ...SV.slice(0, n).map((s) => ['lb', s, 'req', { rate: (0.5 + t / 1500) / n }])],
             m: { tr: num(t) + ' req/s', n: String(n), util: [pct(util), util > 0.85 ? 'bad' : util < 0.25 ? 'warn' : 'good'], cost: v.auto ? [pct(costAuto / (24 * 8)) + ' per day', 'good'] : '100%' },
-            out: v.auto ? `Over a full day this fleet runs <b>${costAuto}</b> server-hours instead of <b>192</b>.` : 'A fixed fleet of 8 is sized for the 20:00 peak and idles the rest of the day.',
+            out: v.auto ? tx(`Over a full day this fleet runs <b>${costAuto}</b> server-hours instead of <b>192</b>.`, `Cả ngày, fleet này chạy <b>${costAuto}</b> giờ-server thay vì <b>192</b>.`) : tx('A fixed fleet of 8 is sized for the 20:00 peak and idles the rest of the day.', 'Fleet cố định 8 máy được tính cho đỉnh 20:00 và ngồi không phần còn lại của ngày.'),
           };
         },
       },

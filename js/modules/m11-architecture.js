@@ -1,4 +1,5 @@
 import { table } from '../util.js';
+import { tx } from '../i18n.js';
 
 const servers = {
   id: 'web-vs-app-server',
@@ -45,6 +46,12 @@ The idea is the same: thin, fast HTTP layer in front, stateless app logic behind
   ],
 };
 
+const ARCH_VI = {
+  mono: 'Một codebase, một lần deploy, một database. Xây nhanh, dễ debug và test. Hãy bắt đầu ở đây.',
+  layer: 'Giao diện → nghiệp vụ → truy cập dữ liệu. Mỗi tầng chỉ gọi tầng ngay dưới. Giữ cho monolith ngăn nắp.',
+  soa: 'Các service lớn nói chuyện qua enterprise service bus, thường dùng chung database. Tiền thân của microservice.',
+  micro: 'Nhiều service nhỏ, mỗi cái sở hữu dữ liệu riêng và deploy độc lập. Mở rộng được đội ngũ; tốn kém nhiều về vận hành, quan sát và lỗi mạng.',
+};
 const ARCH = {
   mono: { name: 'Monolith', show: ['u', 'm', 'db'], flows: [['u', 'm', 'req'], ['m', 'db', 'read']], deploy: 'One unit', team: ['Great up to ~20 devs', 'good'], fail: ['Bug can take down all', 'warn'], note: 'One codebase, one deploy, one database. Fast to build, easy to debug and test. Start here.' },
   layer: { name: 'Layered', show: ['u', 'l1', 'l2', 'l3', 'db'], flows: [['u', 'l1', 'req'], ['l1', 'l2', 'req'], ['l2', 'l3', 'req'], ['l3', 'db', 'read']], deploy: 'One unit', team: 'Clear layers', fail: ['Still one process', 'warn'], note: 'Presentation → business → data access. Each layer only calls the one below. Keeps a monolith organised.' },
@@ -84,7 +91,7 @@ Most successful products started as monoliths (Shopify and Stack Overflow still 
       lab: {
         title: 'Architecture',
         controls: [{ id: 'a', type: 'select', label: 'Pattern', options: Object.entries(ARCH).map(([k, v]) => [k, v.name]), value: 'mono' }],
-        run(v) { const A = ARCH[v.a]; return { show: A.show, flows: A.flows, m: { arch: A.name, deploy: A.deploy, team: A.team, fail: A.fail }, out: A.note }; },
+        run(v) { const A = ARCH[v.a]; return { show: A.show, flows: A.flows, m: { arch: A.name, deploy: A.deploy, team: A.team, fail: A.fail }, out: tx(A.note, ARCH_VI[v.a]) }; },
       },
       text: `Switch between the four and compare deploys, team scaling and failure modes.
 

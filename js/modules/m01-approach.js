@@ -1,4 +1,5 @@
 import { ms, num, pct, table, grade } from '../util.js';
+import { tx } from '../i18n.js';
 
 const requestTravels = {
   id: 'request-travels',
@@ -78,7 +79,7 @@ Then the browser parses the HTML and finds more files (CSS, JS, images), and rep
           return {
             m: { dns: ms(dns), conn: ms(conn), srv: ms(v.srv), total: [ms(total), grade(total, 300, 800)] },
             state: { dns: v.dnsCached ? 'dim' : undefined },
-            out: table([['Network round trips', trips], ['Time on the wire', ms(dns + conn + v.rtt)], ['Share spent waiting on network', pct((dns + conn + v.rtt) / total)]]),
+            out: table([[tx('Network round trips', 'Số round trip mạng'), trips], [tx('Time on the wire', 'Thời gian trên đường truyền'), ms(dns + conn + v.rtt)], [tx('Share spent waiting on network', 'Phần thời gian chờ mạng'), pct((dns + conn + v.rtt) / total)]]),
           };
         },
       },
@@ -150,7 +151,7 @@ The key number is **utilization**: how much of the time the server is busy. At 5
             state: { q: rho > 0.85 ? 'bad' : rho > 0.65 ? 'hot' : undefined, s: rho > 0.85 ? 'hot' : undefined },
             set: { s: { label: v.servers > 1 ? `${v.servers} servers` : 'Server', bar: rho, sub: `capacity ${cap} req/s` }, q: { sub: `~${num(v.rate * mean / 1000, 1)} waiting / in service` } },
             flows: [['u', 'q', 'req', { rate: v.rate / 10 }], ['q', 's', 'req', { rate: v.rate / 10 }], ['s', 'u', 'res', { rate: v.rate / 10, noEdge: true }]],
-            out: `<div>Each server finishes 50 req/s. Watch p99 as utilization passes <b>80%</b>: it doesn't grow in a straight line, it shoots up.</div>`,
+            out: tx(`<div>Each server finishes 50 req/s. Watch p99 as utilization passes <b>80%</b>: it doesn't grow in a straight line, it shoots up.</div>`, `<div>Mỗi server xử lý xong 50 req/s. Theo dõi p99 khi mức sử dụng vượt <b>80%</b>: nó không tăng theo đường thẳng mà vọt lên.</div>`),
           };
         },
       },

@@ -1,0 +1,116 @@
+@@ consensus-raft
+::metrics leader=Leader | term=Term | quorum=Majority | writes=Writes
+## 1
+::title Why agree?
+::text
+Many systems need one machine to be in charge: the database primary, the lock holder, the Kafka controller. If two machines both think they lead ("**split brain**"), data gets corrupted.
+
+**Consensus** algorithms (Raft, Paxos) let a group agree on a leader and on the order of changes, as long as a **majority** of machines are up and can talk.
+## 2
+::title A leader with heartbeats
+::text
+In Raft, one node is **leader** for a numbered **term**. It sends regular heartbeats. Clients send writes to the leader, which appends them to its log and replicates them; an entry is **committed** once a majority have stored it.
+
+Followers that stop hearing heartbeats assume the leader is dead.
+## 3
+::title Lab: crash nodes
+::text
+Crash the leader: after a randomized timeout, a follower becomes a **candidate**, increments the term and asks for votes. With a majority it becomes the new leader. Old leaders that come back see the higher term and step down.
+
+Now crash more nodes. With 5 nodes, the cluster survives 2 failures. Lose a third and it refuses writes instead of risking two leaders.
+::key Majorities overlap, so two leaders can never both win the same term. That is the whole trick.
+::lab.title Cluster
+::lab.size Cluster size
+::lab.size.3 3 nodes
+::lab.size.5 5 nodes
+::lab.kl Crash the leader (Node 1)
+::lab.extra Crash more nodes
+## 4
+::title Where you meet consensus
+::text
+You rarely implement Raft yourself. You use systems built on it: **etcd**, **ZooKeeper**, **Consul**, and databases like CockroachDB and Spanner. Use them for leader election, configuration and locks.
+
+When a leader holds a lock, also use **fencing tokens** (increasing numbers checked by storage) so a paused old leader can't write after losing leadership.
+::note1.title Built on consensus
+::note1.text
+etcd (Kubernetes), ZooKeeper, Consul
+Kafka KRaft, CockroachDB, Spanner
+leader election & distributed locks
+@@ distributed-transactions
+::metrics flight=Flight | hotel=Hotel | car=Car | res=Trip
+## 1
+::title The problem
+::text
+Each service owns its own database, so no single database transaction covers all three. The flight and hotel succeed, the car fails, and the customer is charged for half a trip.
+
+Two families of solutions: **two-phase commit** (try to make it atomic) or **sagas** (accept steps, undo on failure).
+## 2
+::title Two-phase commit
+::text
+**2PC**: a coordinator asks everyone to **prepare** (lock resources and promise to commit). If all vote yes, it tells them to **commit**; otherwise everyone aborts.
+
+It's atomic, but if the coordinator crashes after "prepare", participants sit holding locks, **blocked**, until it returns. It's slow and fragile across services and networks, so it's mostly used inside databases.
+## 3
+::title Lab: run a saga
+::text
+A **saga** is a sequence of local transactions, each with a **compensating action** that semantically undoes it. Book flight → book hotel → book car. If the car fails, cancel the hotel, then cancel the flight.
+
+Sagas can be **orchestrated** (a central coordinator, as here) or **choreographed** (each service reacts to events). The data is briefly inconsistent, so design for it.
+::key Sagas trade atomicity for availability: every step needs an undo, and every step must be idempotent because retries will happen.
+::lab.title Saga
+::lab.fail Which step fails?
+::lab.fail.none Nothing fails
+::lab.fail.car Car rental fails
+::lab.fail.hotel Hotel fails
+## 4
+::title The transactional outbox
+::text
+A service must update its database **and** publish an event ("HotelBooked"). If it does the two separately, a crash in between loses the event or sends one for a write that rolled back.
+
+**Outbox pattern**: write the event into an outbox table in the **same** local transaction as the data. A relay (or CDC) reads the outbox and publishes to the bus, retrying until it succeeds.
+@@ time-ordering
+::metrics skew=Clock skew | winner=LWW keeps | ok=Correct?
+## 1
+::title Lab: last write wins?
+::text
+Server B writes first (real time 0), server A writes 100 ms later. With **last-write-wins**, the replica keeps the larger timestamp. If B's clock is more than 100 ms fast, the **older** write wins and the newer one silently disappears.
+
+NTP keeps clocks within milliseconds, not exactly. Skews of hundreds of milliseconds happen.
+::lab.title Two writes 100 ms apart
+::lab.skew Server B clock is ahead by
+## 2
+::title Logical clocks
+::text
+**Lamport clocks** replace wall time with a counter that respects cause and effect: if A's message caused B's event, B's number is larger. **Vector clocks** keep one counter per node, so you can tell "B happened after A" from "these happened concurrently, neither knew about the other".
+
+Concurrent writes are real conflicts: you must merge them, or ask the user.
+::note1.title Logical clocks
+::note1.text
+Lamport: counter, +1 per event,
+  max(mine, received) + 1
+→ consistent order
+Vector: one counter per node
+→ detects concurrent writes
+## 3
+::title CRDTs: merge without conflict
+::text
+**CRDTs** (conflict-free replicated data types) are data structures designed so concurrent updates always merge to the same result in any order: counters, sets, maps, even text.
+
+A cart as an add-wins set keeps both "milk" and "eggs". CRDTs power collaborative editors, offline-first apps and multi-region active-active databases.
+::key Don’t order events across machines by wall-clock time. Use logical clocks, a single leader, or data types that merge.
+@@ quiz
+::q A 5-node Raft cluster can keep accepting writes with how many nodes down?
+::o 1 || 2 || 3 || 4
+::e It needs a majority (3 of 5), so it tolerates 2 failures.
+::q Why are clusters usually 3 or 5 nodes, not 4?
+::o 4 is unlucky || 4 needs 3 for a majority, tolerating only 1 failure, same as 3 nodes || Raft forbids even numbers || Licensing
+::e Even sizes add cost without adding fault tolerance.
+::q In a saga, the car booking fails after flight and hotel succeeded. What happens?
+::o Everything stays booked || Compensating actions cancel the hotel and flight || The database rolls back automatically || The saga retries forever
+::e Each completed step is undone by its compensation, in reverse order.
+::q What problem does the transactional outbox solve?
+::o Slow queries || Updating the DB and publishing an event atomically || Clock skew || Leader election
+::e Events are written in the same transaction as the data, then relayed reliably.
+::q Why is last-write-wins with wall-clock timestamps risky?
+::o Timestamps are too large || Clock skew can make an older write look newer, silently losing data || It needs consensus || It only works with SQL
+::e Different machines’ clocks disagree; ordering by them can drop the real latest write.

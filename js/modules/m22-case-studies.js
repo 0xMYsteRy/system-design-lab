@@ -1,4 +1,5 @@
 import { num, bytes, pct, ms, table, grade, gbps } from '../util.js';
+import { tx } from '../i18n.js';
 
 /* ---------- URL shortener ---------- */
 const url = {
@@ -44,7 +45,7 @@ Conclusion: the design centres on **fast reads** and **unique key generation**.`
           return {
             set: { kg: { sub: num(space) + ' possible keys' } }, state: { kg: years < 10 ? 'bad' : 'ok' },
             m: { qps: '—', store: '—', p99: '—' },
-            out: table([['62^' + v.len, num(space)], ['Lasts at this rate', years > 1000 ? '1,000+ years' : years.toFixed(1) + ' years']]) + 'Generate keys from a unique counter (Snowflake / ranges handed to each server) encoded in base62, or from a pool of pre-generated random keys. Hashing the URL and truncating causes collisions to handle.',
+            out: table([['62^' + v.len, num(space)], [tx('Lasts at this rate', 'Dùng được với tốc độ này'), years > 1000 ? tx('1,000+ years', 'hơn 1.000 năm') : years.toFixed(1) + tx(' years', ' năm')]]) + tx('Generate keys from a unique counter (Snowflake / ranges handed to each server) encoded in base62, or from a pool of pre-generated random keys. Hashing the URL and truncating causes collisions to handle.', 'Sinh key từ một bộ đếm duy nhất (Snowflake / khoảng số giao cho từng server) mã hóa base62, hoặc từ một kho key ngẫu nhiên sinh sẵn. Hash URL rồi cắt ngắn sẽ gây trùng phải xử lý.'),
           };
         },
       },
@@ -132,7 +133,7 @@ Work moves from read time (when users wait) to write time (in the background). B
             state: { fo: writes > 1e6 ? 'bad' : undefined },
             set: { a: { sub: num(followers) + ' followers' }, fo: { badge: num(writes) + ' writes', badgeCls: writes > 1e6 ? 'bad' : 'info' } },
             m: { load: [ms(load), grade(load, 100, 300)], writes: [num(writes), grade(writes, 1e4, 1e6)], reads },
-            out: v.s === 'push' && celeb ? `One post = ${num(writes)} cache writes, taking about <b>${lagSec.toFixed(0)} minutes</b> to deliver and flooding the workers.` : v.s === 'hybrid' ? 'Normal authors are pushed. Celebrity posts are fetched at read time and merged in: only a handful of extra lookups per feed.' : '',
+            out: v.s === 'push' && celeb ? tx(`One post = ${num(writes)} cache writes, taking about <b>${lagSec.toFixed(0)} minutes</b> to deliver and flooding the workers.`, `Một bài = ${num(writes)} lượt ghi cache, mất khoảng <b>${lagSec.toFixed(0)} phút</b> để giao và làm ngập worker.`) : v.s === 'hybrid' ? tx('Normal authors are pushed. Celebrity posts are fetched at read time and merged in: only a handful of extra lookups per feed.', 'Tác giả bình thường được push. Bài của người nổi tiếng được lấy lúc đọc rồi gộp vào: chỉ thêm vài lượt tra mỗi feed.') : '',
           };
         },
       },
@@ -187,7 +188,7 @@ const chat = {
             flows: [['a', 'g1', 'ctrl', { rate: 0.4 }], ['b', 'g2', 'ctrl', { rate: 0.4 }]], edges: [['a', 'g1', { label: 'WebSocket' }], ['b', 'g2', { label: 'WebSocket' }]],
             set: { g1: { badge: num(v.per * 1000 * 0.7), badgeCls: 'info' }, g2: { badge: num(v.per * 1000 * 0.7), badgeCls: 'info' } },
             m: { conns: num(v.on * 1e6), gw: [num(n), grade(n, 500, 2000)], lat: '—' },
-            out: `Mostly-idle connections cost memory, not CPU. A tuned server holds hundreds of thousands. At 70% fill you need <b>${num(n)}</b> gateways. Deploys must drain connections gradually.`,
+            out: tx(`Mostly-idle connections cost memory, not CPU. A tuned server holds hundreds of thousands. At 70% fill you need <b>${num(n)}</b> gateways. Deploys must drain connections gradually.`, `Kết nối phần lớn rảnh tốn memory, không tốn CPU. Một server được tinh chỉnh giữ được hàng trăm nghìn kết nối. Ở mức lấp 70% bạn cần <b>${num(n)}</b> gateway. Deploy phải xả kết nối từ từ.`),
           };
         },
       },
@@ -267,7 +268,7 @@ Because segments are independent, one long video is transcoded in parallel acros
             state: { v: buf ? 'bad' : 'ok' },
             flows: [['seg', 'cdn', 'miss', { rate: 0.2 }], ['cdn', 'v', buf ? 'fail' : 'read', { rate: Math.max(0.5, pick[1] / 3), failAt: 0.85 }], ['v', 'cdn', 'req', { rate: 0.5, edge: { label: 'next segment' } }]],
             m: { q: [pick[0] + 'p (' + pick[1] + ' Mbps)', 'good'], buf: [buf ? pct(buf / 100) + ' of time' : 'None', buf ? 'bad' : 'good'], egress: '~230 Tbps' },
-            out: v.abr ? 'The player measures throughput and picks the best quality that fits for each next segment.' : 'Fixed 1080p: fine on fast networks, constant buffering on slow ones.',
+            out: v.abr ? tx('The player measures throughput and picks the best quality that fits for each next segment.', 'Trình phát đo throughput và chọn chất lượng tốt nhất vừa với mạng cho mỗi segment kế tiếp.') : tx('Fixed 1080p: fine on fast networks, constant buffering on slow ones.', 'Cố định 1080p: ổn trên mạng nhanh, giật liên tục trên mạng chậm.'),
           };
         },
       },
@@ -330,7 +331,7 @@ This is a **contention** problem more than a scale problem.`,
             flows: v.s === 'hold' ? [['fans', 'api', 'req', { rate: 4 }], ['api', 'hold', 'write', { rate: 4 }], ['hold', 'api', 'res', { rate: 4 }], ['api', 'pay', 'req', { rate: 0.6 }], ['api', 'db', 'write', { rate: 0.6 }]] : [['fans', 'api', 'req', { rate: 4 }], ['api', 'db', v.s === 'none' ? 'write' : 'write', { rate: 4 }]],
             state: { db: dbl ? 'bad' : db[1] === 'bad' ? 'hot' : undefined, api: undefined },
             m: { double: [String(dbl), dbl ? 'bad' : 'good'], tput, db },
-            out: note,
+            out: tx(note, { none: 'Nhiều người mua cùng đọc thấy “trống” trước khi ai kịp ghi “đã bán”. Lost update kinh điển.', pess: 'Đúng, nhưng người mua xếp hàng chờ khóa dòng. Khi tranh chấp cực cao, kết nối dồn ứ.', opt: `Đúng: UPDATE … WHERE version = 7. Một người thắng, ${v.n - 1} người phải retry. Tuyệt khi ít tranh chấp, lãng phí khi tranh chấp cao.`, hold: 'Một lệnh nguyên tử SET seat:14C buyerId NX EX 600 chọn người thắng trong vài micro-giây. Những người khác thấy “đã có người giữ” ngay lập tức. DB chỉ ghi các lượt bán đã xác nhận; lượt giữ hết hạn sẽ giải phóng ghế.' }[v.s]),
           };
         },
       },
@@ -396,7 +397,7 @@ Normal databases are good at neither out of the box.`,
             state: { geo: v.cell === 'none' ? 'bad' : undefined, loc: upd > 400000 ? 'hot' : undefined },
             flows: [['d', 'loc', 'write', { rate: Math.min(5, upd / 60000) }], ['loc', 'geo', 'write', { rate: Math.min(5, upd / 60000) }], ['r', 'mt', 'req', { rate: 0.6 }], ['mt', 'geo', 'read', { rate: 0.6 }]],
             m: { upd: [num(upd), grade(upd, 300000, 800000)], scan: [num(scan), grade(scan, 2000, 50000)], match: [ms(t), grade(t, 50, 500)] },
-            out: 'A <b>geohash</b> turns lat/long into a string where nearby places share a prefix. Store each driver under its cell; to search, look at the rider’s cell and its 8 neighbours. Too-large cells scan too many drivers; too-small cells need more neighbours for the same radius.',
+            out: tx('A <b>geohash</b> turns lat/long into a string where nearby places share a prefix. Store each driver under its cell; to search, look at the rider’s cell and its 8 neighbours. Too-large cells scan too many drivers; too-small cells need more neighbours for the same radius.', '<b>Geohash</b> biến kinh độ/vĩ độ thành một chuỗi mà các nơi gần nhau có chung tiền tố. Lưu mỗi tài xế theo ô của họ; để tìm, xem ô của khách và 8 ô lân cận. Ô quá lớn phải quét quá nhiều tài xế; ô quá nhỏ cần nhiều ô lân cận hơn cho cùng bán kính.'),
           };
         },
       },

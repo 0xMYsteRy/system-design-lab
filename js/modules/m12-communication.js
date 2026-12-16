@@ -1,5 +1,11 @@
 import { num, ms, pct, table, grade } from '../util.js';
+import { tx } from '../i18n.js';
 
+const API_VI = {
+  rest: 'Resource và verb HTTP. Phổ biến, cache được, dễ debug. Có thể lấy thừa (trường không cần) hoặc lấy thiếu (nhiều lời gọi cho một màn hình).',
+  graphql: 'Một endpoint; client hỏi đúng các trường cần. Tuyệt cho nhiều loại frontend. Khó cache hơn, và cần giới hạn truy vấn tốn kém.',
+  grpc: 'Hợp đồng nhị phân có kiểu trên HTTP/2, hỗ trợ streaming. Nhanh và gọn cho lời gọi giữa các service. Trình duyệt không hỗ trợ sẵn.',
+};
 const API = {
   rest: { name: 'REST + JSON', calls: 3, kb: 48, note: 'Resources and HTTP verbs. Universal, cacheable, easy to debug. Can over-fetch (fields you don’t need) or under-fetch (several calls per screen).' },
   graphql: { name: 'GraphQL', calls: 1, kb: 6, note: 'One endpoint; the client asks for exactly the fields it needs. Great for varied frontends. Harder to cache, and needs limits against expensive queries.' },
@@ -29,7 +35,7 @@ const apis = {
             flows: [['app', 'api', 'req', { rate: A.calls * 0.6 }], ['api', 'app', 'res', { rate: A.calls * 0.6, size: v.s === 'rest' ? 7 : 4.5 }], ['api', 'u', 'req', { rate: 0.6 }], ['api', 'p', 'req', { rate: 0.6 }], ['api', 'f', 'req', { rate: 0.6 }]],
             set: { api: { sub: v.s === 'graphql' ? 'POST /graphql' : v.s === 'grpc' ? 'UserService.Get' : 'GET /users/7 …' } },
             m: { style: A.name, calls: [String(A.calls), A.calls > 1 ? 'warn' : 'good'], kb: [A.kb + ' KB', grade(A.kb, 15, 40)] },
-            out: A.note,
+            out: tx(A.note, API_VI[v.s]),
           };
         },
       },
@@ -98,7 +104,7 @@ The producer and consumer are **decoupled**: either can be slow, restarted or sc
             set: { q: { badge: backlog ? num(backlog) + ' waiting' : 'empty', badgeCls: backlog ? 'bad' : 'ok', bar: Math.min(1, backlog / 100000) } },
             state: { q: backlog ? 'bad' : undefined },
             m: { in: v.in + ' /s', out: Math.min(v.in, cap) + ' /s', backlog: [num(backlog), backlog ? 'bad' : 'good'], wait: [ms(wait * 1000), grade(wait, 5, 60)] },
-            out: growth > 0 ? `Consumers are <b>${growth}/s</b> short. The backlog grows forever until you add workers. Autoscale workers on queue depth.` : `Spare capacity: ${-growth}/s. A burst will build a backlog that drains afterwards: that is <b>load levelling</b>.`,
+            out: growth > 0 ? tx(`Consumers are <b>${growth}/s</b> short. The backlog grows forever until you add workers. Autoscale workers on queue depth.`, `Consumer thiếu <b>${growth}/s</b>. Tồn đọng tăng mãi cho tới khi bạn thêm worker. Hãy autoscale worker theo độ sâu queue.`) : tx(`Spare capacity: ${-growth}/s. A burst will build a backlog that drains afterwards: that is <b>load levelling</b>.`, `Năng lực dư: ${-growth}/s. Một đợt dồn sẽ tạo tồn đọng rồi cạn dần sau đó: đó là <b>san tải</b>.`),
           };
         },
       },
@@ -110,6 +116,11 @@ A queue doesn't create capacity; it **smooths** bursts so you can size for the a
   ],
 };
 
+const DG_VI = {
+  most: 'Xác nhận trước khi xử lý. Nhanh; sập là mất message. Ổn cho metric hoặc log.',
+  least: 'Xác nhận sau khi xử lý. Không mất gì, nhưng sập sau khi đã làm việc thì message được giao lại. Mặc định phổ biến: làm consumer idempotent.',
+  exact: 'Giao at-least-once + xử lý idempotent hoặc transaction (Kafka transaction, lọc trùng theo message ID). Giao đúng một lần thực sự qua mạng là bất khả thi.',
+};
 const DG = {
   most: { name: 'At-most-once', dup: ['0', 'good'], lost: ['Yes on crash', 'bad'], note: 'Acknowledge before processing. Fast; a crash loses the message. OK for metrics or logs.' },
   least: { name: 'At-least-once', dup: ['Possible', 'warn'], lost: ['No', 'good'], note: 'Acknowledge after processing. Nothing is lost, but a crash after doing the work redelivers it. The common default: make consumers idempotent.' },
@@ -149,7 +160,7 @@ Here one OrderPlaced event reaches email, inventory and analytics, each processi
             set: { c2: { badge: v.crash ? (v.g === 'most' ? 'message lost' : v.g === 'least' ? 'processed twice' : 'deduped ✓') : null, badgeCls: v.g === 'most' ? 'bad' : v.g === 'least' ? 'warn' : 'ok' } },
             flows: [['p', 't', 'async'], ['t', 'c2', 'async', { rate: v.crash && v.g !== 'most' ? 1.6 : 1 }], ['c2', 't', 'ctrl', { rate: 0.5, edge: { label: 'ack' } }]],
             m: { g: D.name, dup: v.crash ? D.dup : ['0', 'good'], lost: D.lost },
-            out: D.note,
+            out: tx(D.note, DG_VI[v.g]),
           };
         },
       },
@@ -178,6 +189,12 @@ Pick by need: replay and streaming → Kafka; routing → RabbitMQ; simplicity o
   ],
 };
 
+const RT_VI = {
+  poll: 'Hỏi mỗi vài giây. Đơn giản, nhưng phí request và cập nhật tới muộn.',
+  long: 'Server giữ request mở tới khi có tin mới, rồi client hỏi lại. Gần real-time trên HTTP thường.',
+  sse: 'Một phản hồi HTTP dài stream sự kiện từ server về client. Đơn giản, tự kết nối lại. Chỉ một chiều.',
+  ws: 'Kết nối hai chiều lâu dài. Tốt nhất cho chat, game, cộng tác. Cần load balancing và mở rộng có nhận biết kết nối.',
+};
 const RT = {
   poll: { name: 'Short polling', req: 120, lat: 2500, conn: 'none held', note: 'Ask every few seconds. Simple, but wastes requests and updates arrive late.' },
   long: { name: 'Long polling', req: 6, lat: 80, conn: '1 per user (held)', note: 'The server holds the request open until there is news, then the client asks again. Near real-time over plain HTTP.' },
@@ -216,7 +233,7 @@ const realtime = {
           return {
             flows: f, edges: [['c', 's', { label: v.t === 'ws' ? 'ws:// open' : v.t === 'sse' ? 'event stream' : '' }]],
             m: { tech: R.name, req: [String(R.req), grade(R.req, 10, 60)], lat: [ms(R.lat), grade(R.lat, 200, 1000)], conn: R.conn },
-            out: table([['Requests per second (all users)', num(users * R.req / 60)], ['Open connections', R.req <= 6 ? num(users) : '~0']]) + R.note,
+            out: table([[tx('Requests per second (all users)', 'Request mỗi giây (mọi người dùng)'), num(users * R.req / 60)], [tx('Open connections', 'Kết nối đang mở'), R.req <= 6 ? num(users) : '~0']]) + tx(R.note, RT_VI[v.t]),
           };
         },
       },

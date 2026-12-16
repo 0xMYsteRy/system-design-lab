@@ -1,0 +1,272 @@
+@@ sql-vs-nosql
+::metrics pick=Best fit | ex=Examples
+## 1
+::title Relational databases
+::text
+A **relational database** stores data in tables with a schema, links them with keys, and lets you query anything with SQL and joins. Transactions keep data correct.
+
+PostgreSQL or MySQL is the right default for most products. They scale much further than people assume.
+::note1.title What SQL gives you
+::note1.text
+tables with a fixed schema
+joins across tables
+ACID transactions
+rich queries & indexes
+40+ years of tooling
+## 2
+::title The NoSQL families
+::text
+**NoSQL** databases drop some relational features (joins, fixed schemas, sometimes transactions) to get easier horizontal scaling, flexible data, or speed for one access pattern.
+
+**Key-value**: lookups by key. **Document**: JSON objects. **Wide-column**: massive writes partitioned by key. **Graph**: relationships. Plus specialists for **search**, **time-series** and **vectors**.
+## 3
+::title Lab: match the workload
+::text
+Choose each workload and see which family fits. Real systems often use several: Postgres for orders, Redis for sessions, Elasticsearch for search, all fed from the same events.
+
+This is called **polyglot persistence**. Each extra database is another system to run, so add one only for a real need.
+::key Start from the access pattern (how you read and write), not from what’s fashionable.
+::lab.title Workload
+::lab.w What do you need to store?
+::lab.w.orders Orders & payments that must be correct
+::lab.w.session Sessions / shopping carts by user ID
+::lab.w.catalog Product catalog with varied attributes
+::lab.w.iot Millions of sensor writes per second
+::lab.w.social “People you may know” recommendations
+::lab.w.text Search products by text with typos
+::lab.w.metrics CPU metrics per server every 10 s
+::lab.w.ai Find images similar to this one
+@@ indexes
+::metrics rows=Rows in table | read=Rows/pages examined | time=Query time
+## 1
+::title The full table scan
+::text
+Find the user with email **tom@example.com**. Without help, the database must read every row and check it: a **full table scan**. On 10 million rows that is seconds, and it gets worse as the table grows.
+
+It's like finding a word in a book with no index by reading every page.
+## 2
+::title A B-tree index
+::text
+An **index** is a separate sorted structure, usually a **B-tree**, that maps column values to row locations. The database walks from the root down a few levels to the right leaf.
+
+Each level narrows the search by hundreds of times, so even a billion rows needs only about 4 page reads.
+## 3
+::title Lab: scan vs index
+::text Grow the table from a thousand to ten billion rows with and without the index. The scan grows in a straight line; the index barely notices.
+::lab.title Table size
+::lab.n Rows
+::lab.idx Index on email
+## 4
+::title Composite indexes & the write cost
+::text
+An index on **(user_id, created_at)** serves "this user's posts, newest first" perfectly. Column order matters: it helps queries that use the **leftmost** columns.
+
+Indexes aren't free: every insert or update must also update each index, and they take disk space. Index the queries you actually run, and check with **EXPLAIN**.
+::key Most "the database is slow" problems are a missing index. Fix that before reaching for caches or sharding.
+::note1.title Composite index
+::note1.text
+INDEX (user_id, created_at)
+✓ WHERE user_id = 7 ORDER BY created_at
+✓ WHERE user_id = 7
+✗ WHERE created_at > today   (leftmost first!)
+@@ storage-engines
+::metrics eng=Engine | w=Writes | r=Reads
+## 1
+::title B-tree: update in place
+::text
+Most relational databases use **B-trees**: data lives in fixed-size pages, and an update rewrites the page where the row lives. A **write-ahead log** records each change first so a crash can be recovered.
+
+Reads are fast and predictable. Writes cause random disk I/O, which limits very high write rates.
+## 2
+::title LSM-tree: append, then merge
+::text
+**Log-structured merge trees** collect writes in a sorted in-memory **memtable**, then flush it to disk as an immutable sorted file (**SSTable**). Background **compaction** merges files and drops old versions.
+
+All disk writes are sequential, so write throughput is huge. Reads may need to check the memtable and several SSTables (Bloom filters help skip most).
+::key B-trees favour reads and in-place updates. LSM-trees favour heavy writes. Pick the engine for your read/write mix.
+@@ acid-transactions
+::metrics a=Alice balance | b=Bob balance | res=Result
+## 1
+::title Atomicity: all or nothing
+::text
+Transferring money is two writes: subtract from Alice, add to Bob. If the server crashes between them, $100 disappears.
+
+**Atomicity** means the transaction happens completely or not at all. On failure, the database rolls back the first write.
+## 2
+::title Consistency & durability
+::text
+**Consistency** means a transaction moves the data from one valid state to another: rules like "balance ≥ 0" and foreign keys always hold.
+
+**Durability** means once the database says COMMIT, the data survives a crash, because it has been written to the log on disk (and often to a replica).
+## 3
+::title Isolation: two buyers, one seat
+::text
+Two people open the same seat at the same moment. Both read "free", both write "sold to me". One overwrites the other: a **lost update**, and two people show up for one seat.
+
+**Isolation** controls how much concurrent transactions can see of each other. Stronger isolation prevents more anomalies but costs throughput.
+## 4
+::title Lab: isolation levels
+::text
+Most databases default to **read committed**, which still allows lost updates. Try stronger levels, or keep read committed and lock the row with **SELECT … FOR UPDATE**.
+
+Another common fix: a conditional write, `UPDATE seats SET owner = ? WHERE id = ? AND owner IS NULL`, and check that one row changed.
+::key Know your database’s default isolation level. Many real bugs are concurrency bugs that only appear under load.
+::lab.title Isolation level
+::lab.lvl Level
+::lab.lvl.ru Read uncommitted
+::lab.lvl.rc Read committed
+::lab.lvl.rr Repeatable read / snapshot
+::lab.lvl.ser Serializable
+::lab.lock Use SELECT … FOR UPDATE (row lock)
+@@ replication
+::metrics lag=Replication lag | see=User sees own change? | model=Topology
+## 1
+::title One leader, many followers
+::text
+All writes go to the **leader**, which streams its change log to **followers** (replicas). Reads can go to any follower, so read capacity grows with each replica, and a follower can be promoted if the leader dies.
+
+This is the default setup for Postgres, MySQL and MongoDB.
+## 2
+::title Lab: “I saved it and it’s gone”
+::text
+Tom renames himself and reloads 300 ms later. The reload reads from a follower that is 1.5 s behind, so he sees his old name. Nothing is broken; the replica just hasn't caught up.
+
+Turn on **read-your-writes** (route a user's own reads to the leader for a short time) or **synchronous** replication and compare.
+::key Async replicas are **eventually consistent**. Design for lag: read-your-writes, monotonic reads, or read critical data from the leader.
+::lab.title Replication settings
+::lab.lag Replication lag
+::lab.ryw Read-your-writes: read own profile from leader for 10 s
+::lab.sync Synchronous replication to follower 1
+## 3
+::title Multi-leader
+::text
+With users on several continents, each region can have its own leader that accepts writes locally and syncs with the others. Writes are fast everywhere and a region can work offline.
+
+The hard part: two leaders can change the same row at once. You need **conflict resolution** (last-write-wins, merge rules, or CRDTs).
+## 4
+::title Leaderless & quorums
+::text
+In **leaderless** systems (Cassandra, DynamoDB), the client writes to several replicas and reads from several. With N copies, wait for **W** write acks and read **R** replicas.
+
+If **R + W > N**, every read overlaps at least one node with the latest write. Try W=2, R=2, then take a node down. Then try W=1, R=1: fast, but reads can be stale.
+::lab.title Quorum (N = 3)
+::lab.w W: write acks needed
+::lab.r R: replicas read
+::lab.down Node 3 is down
+@@ sharding
+::metrics key=Shard key | max=Busiest shard | verdict=Verdict
+## 1
+::title One database hits the ceiling
+::text
+Replicas help with reads, but every write still goes to one leader. When writes or data size outgrow the biggest machine you can buy, you must split the data.
+
+**Sharding** (horizontal partitioning) puts different rows on different databases. Each shard holds a slice and takes only its share of the writes.
+## 2
+::title Lab: choose a shard key
+::text
+Try each shard key and watch the load. **Hash** spreads evenly. **Range by date** sends all new writes to one shard. **Country** makes the biggest country's shard melt. Even a good hash suffers when one celebrity's data is huge.
+
+A good shard key has **high cardinality**, spreads load evenly, and keeps data you query together on the same shard.
+::key The shard key is the hardest decision to change later. Choose it from your most important queries.
+::lab.title Shard key
+::lab.k Partition by
+::lab.k.hash hash(user_id)
+::lab.k.range created_at (by month)
+::lab.k.country country
+::lab.k.celeb hash(user_id) + celebrity
+::lab.k.dir directory (lookup table)
+## 3
+::title The costs of sharding
+::text
+Queries that don't include the shard key must ask **every** shard and merge the results. Joins and transactions across shards become hard or impossible. **Resharding** (going from 4 to 8 shards) means moving data while live; consistent hashing or many small virtual shards make this easier.
+
+So: exhaust indexes, caching, replicas and vertical scaling first. Many teams use managed systems (Vitess, Citus, DynamoDB, Spanner) that handle sharding for them.
+@@ cap-consistency
+::metrics mode=Choice | c=Consistent? | a=Available?
+## 1
+::title Three guarantees
+::text
+**Consistency**: every read returns the most recent write. **Availability**: every request to a working node gets a response. **Partition tolerance**: the system keeps going when messages between nodes are lost.
+
+Networks do fail, so partitions will happen. The real question is what you do **during** one.
+::note1.title CAP
+::note1.text
+C  every read sees the latest write
+A  every request gets an answer
+P  keeps working if the network
+   between nodes breaks
+## 2
+::title Lab: the network splits
+::text
+Cut the link and choose **CP**: the side that can't reach a majority refuses requests, so data stays correct but some users get errors. Choose **AP**: both sides keep answering, but they diverge (the last item gets sold twice) and must be reconciled later.
+
+Neither is wrong. The business decides which failure is worse.
+::key CAP really says: when the network partitions, choose between **consistency** and **availability**.
+::lab.title During a partition
+::lab.p Cut the link between regions
+::lab.mode System chooses
+::lab.mode.cp CP – stay consistent, refuse some requests
+::lab.mode.ap AP – stay available, accept divergence
+## 3
+::title PACELC & consistency models
+::text
+**PACELC** adds the everyday trade-off: even without a partition, waiting for replicas to confirm makes writes slower. So systems choose between **latency** and **consistency** all the time.
+
+Consistency is not just on/off. Between "linearizable" and "eventual" sit useful models like **causal** and **read-your-writes**, which give users sensible behaviour at lower cost.
+::note1.title PACELC
+::note1.text
+if Partition: choose A or C
+Else (normal times): choose
+   Latency or Consistency
+(sync replication = slower but consistent)
+::note2.title Consistency models (strong → weak)
+::note2.text
+linearizable   like one copy
+sequential     same order for all
+causal         cause before effect
+read-your-writes  see your own changes
+eventual       converges… eventually
+@@ unique-ids
+::metrics scheme=Scheme | size=Size | sort=Time-sortable? | coord=Coordination
+## 1
+::title Auto-increment breaks
+::text
+A single database hands out 1, 2, 3… easily. With two shards, both generate 1001, and IDs collide. A central counter fixes that but becomes a bottleneck and a single point of failure.
+
+Sequential IDs also leak business data ("order #1043" tells competitors your volume) and let attackers guess URLs.
+## 2
+::title Lab: generate IDs
+::text
+Generate IDs with each scheme. **UUID v4** is random: no coordination, but 16 bytes and bad for index locality. **UUID v7** puts a timestamp first so IDs sort by time. **Snowflake** (from Twitter) packs time, machine and a counter into 64 bits.
+
+Each machine generates IDs locally, with no network call, and they still sort roughly by creation time.
+::key For most new systems: UUID v7 or a Snowflake-style ID. Both are unique without coordination and sort by time.
+::lab.title ID scheme
+::lab.s Scheme
+::lab.s.uuid4 UUID v4 (random)
+::lab.s.uuid7 UUID v7 (time + random)
+::lab.s.snow Snowflake (64-bit)
+::lab.s.ticket Ticket server (central counter)
+::lab.go Generate another
+@@ quiz
+::q A query on a 50M-row table takes 6 seconds. Most likely first fix?
+::o Shard the table || Add an index matching the WHERE clause || Switch to NoSQL || Add read replicas
+::e Missing indexes are the most common cause; a B-tree turns a full scan into a few page reads.
+::q A user updates their profile and immediately sees the old value. Likely cause?
+::o Disk failure || Reading from an async replica that hasn’t caught up || A missing index || CORS
+::e Replication lag. Fix with read-your-writes routing or reading from the leader.
+::q With N = 3 replicas, which setting guarantees reads see the latest write?
+::o W=1, R=1 || W=2, R=1 || W=2, R=2 || W=1, R=2
+::e R + W > N (2 + 2 > 3) guarantees the read and write sets overlap.
+::q Sharding a logs table by date usually causes…
+::o Even load || All new writes hitting the newest shard || Faster joins || No need for indexes
+::e Range keys on time create a write hotspot on the latest range.
+::q During a network partition, an inventory system that refuses writes on the minority side has chosen…
+::o AP || CP || Neither || Both
+::e It keeps data consistent and sacrifices availability on one side.
+::q Two buyers can both reserve the last seat. Which fixes it?
+::o A bigger cache || SELECT … FOR UPDATE or a conditional UPDATE … WHERE owner IS NULL || Async replication || UUID v4 IDs
+::e Locking the row or making the write conditional prevents the lost update.
+::q Why are LSM-tree databases good at heavy writes?
+::o They never use disk || They buffer writes in memory and write sorted files sequentially || They skip durability || They store everything in one file
+::e Sequential writes plus background compaction give very high write throughput.

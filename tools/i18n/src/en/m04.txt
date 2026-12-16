@@ -1,0 +1,144 @@
+@@ vertical-horizontal
+::metrics cap=Capacity | cost=Cost / month | spof=One failure = | limit=Ceiling
+## 1
+::title One server is full
+::text
+Your app runs on one server and traffic has grown until it is at 97% CPU. Pages are slow. You have two choices.
+
+**Scale up**: replace it with a bigger machine. **Scale out**: add more machines and share the work.
+## 2
+::title Scale up (vertical)
+::text
+More CPU, RAM and faster disks in one box. **No code changes**, and no distributed-systems problems. That makes it the right first move surprisingly often, especially for databases.
+
+But big machines cost disproportionately more, upgrades need downtime, there is a hard ceiling, and it is still **one point of failure**.
+## 3
+::title Scale out (horizontal)
+::text
+Run several ordinary servers behind a **load balancer**. Need more capacity? Add another. One dies? The rest keep serving.
+
+The price is complexity: servers must not keep important state locally, and you now have a distributed system to operate.
+::key Scale up until it hurts, then scale out. Stateless app servers are the easiest thing in the world to scale out.
+## 4
+::title Lab: compare the two
+::text
+Grow capacity both ways and compare the cost per 1,000 requests per second. Then simulate a machine failure in each mode.
+
+Scaling up is the clear winner at small sizes; scaling out wins on cost, ceiling and resilience as you grow.
+::lab.title Grow capacity
+::lab.mode Strategy
+::lab.mode.up Scale up: one bigger machine
+::lab.mode.out Scale out: more 4 vCPU machines
+::lab.n Size / count
+::lab.fail One machine fails
+@@ stateless-services
+::metrics login=User logged in? | scale=Can add/remove servers?
+## 1
+::title Session kept in memory
+::text
+Alice logs in and server A stores her session in its own memory. Her next request goes to server B, which has never heard of her. She looks logged out.
+
+The server holds **state** that only it knows. That breaks the idea that any server can handle any request.
+## 2
+::title Band-aid: sticky sessions
+::text
+The load balancer can pin each user to the same server, using a cookie or their IP. This is **sticky sessions**.
+
+It works, but load becomes uneven (a few heavy users on one box), and scaling down or deploying means kicking users off.
+## 3
+::title Server A dies
+::text
+A crashes, or autoscaling removes it, or a deploy restarts it. Every session in its memory is gone. All its users are logged out and lose their carts.
+
+The real fix is to make app servers **stateless**: keep nothing important in a server's memory between requests.
+## 4
+::title Shared session store
+::text
+Move sessions into a shared, fast store like **Redis**. Every server looks up the session by its ID from the cookie. Any server can serve any request, and servers can come and go.
+
+Another option is a signed **token** (like a JWT) carried by the client, so there is nothing to look up at all.
+::key Stateless servers + state in shared stores (DB, cache, object storage) is the pattern that makes horizontal scaling and autoscaling possible.
+@@ auto-scaling
+::metrics tr=Traffic | n=Servers running | util=Avg CPU | cost=Cost vs fixed fleet
+## 1
+::title Traffic has a daily shape
+::text
+Most apps are quiet at night and busy in the evening, often 5–10× apart. A fixed fleet sized for the peak sits mostly idle at 4am, and you pay for every idle server.
+
+**Auto-scaling** adds servers when load rises and removes them when it falls.
+## 2
+::title Lab: run a day
+::text
+Drag the hour from 04:00 to 20:00 and watch servers appear. Then turn auto-scaling off to see the fixed fleet idling.
+
+Keep a **minimum of two** so one failure never leaves you with zero.
+::lab.title Hour of the day
+::lab.h Time
+::lab.auto Auto-scaling on (target 60% CPU)
+::lab.min Minimum servers
+## 3
+::title Scaling is not instant
+::text
+New servers take minutes to boot, pass health checks and warm up. A sudden spike can overwhelm you before help arrives.
+
+Mitigations: keep **headroom** (target 50–60%, not 90%), scale on a **leading metric** like request rate, pre-scale for known events, and make startup fast (containers, pre-built images).
+::key Auto-scaling handles the daily curve. Headroom and rate limiting handle the sudden spike.
+::note1.title Timeline of a spike
+::note1.text
+0:00  traffic doubles
+1:00  CPU alarm fires (avg over 1 min)
+1:30  new VM requested
+3:30  app booted + warm cache
+→ 3 minutes of overload
+@@ scaling-components
+::metrics layer=Layer | how=How it scales
+## 1
+::title Web and app servers
+::text
+Stateless app servers scale out trivially: add more behind the load balancer, auto-scale on CPU or request rate. Static files go to a CDN so they never reach your servers.
+
+This layer is rarely the hard part, as long as it is stateless.
+## 2
+::title The cache layer
+::text
+A cache absorbs most reads so the database doesn't have to. Scale it by spreading keys across many cache nodes with **consistent hashing**, and replicate hot ones.
+
+Cache misses still hit the database, so a cold or failed cache can cause a stampede (see the caching module).
+## 3
+::title The database layer
+::text
+The database holds the state, so it is the hardest to scale. The usual order: scale **up**, add **read replicas** for reads, then **shard** to split writes across machines.
+
+Each step adds complexity, so take them only when the numbers demand it.
+## 4
+::title Scaling checklist
+::text
+Scale only the layer that is actually the bottleneck. Measure first: adding app servers does nothing if the database is saturated.
+
+Track cost per request too. Turning off what you no longer need is part of scaling well.
+::key Push work to the edges (CDN, cache), keep the middle stateless, and treat the database with the most care.
+::note1.title Before you scale
+::note1.text
+☐ app servers stateless?
+☐ static files on a CDN?
+☐ cache in front of hot reads?
+☐ slow work moved to queues?
+☐ DB: indexes, then replicas, then shards
+☐ auto-scaling + min 2 per zone
+☐ cost per request tracked
+@@ quiz
+::q What is the main downside of only scaling vertically?
+::o It needs code changes || There is a hard ceiling and it stays a single point of failure || It needs a load balancer || It makes caching impossible
+::e One big machine has a maximum size, costs more per unit, and if it dies, everything dies.
+::q Why do sticky sessions make auto-scaling painful?
+::o They slow down DNS || Removing a server logs out the users pinned to it and load becomes uneven || They need more bandwidth || They disable HTTPS
+::e State tied to one server means that server can’t be removed freely.
+::q Best place for user sessions in a horizontally scaled app?
+::o Each server’s memory || A shared store like Redis, or a signed token || A local file || The load balancer’s logs
+::e Shared or client-carried state lets any server handle any request.
+::q Traffic can triple within one minute. What protects you while new servers boot?
+::o Nothing, auto-scaling is instant || Headroom on existing servers and rate limiting || A bigger DNS TTL || More read replicas
+::e Instances take minutes to come online. Spare capacity and graceful load shedding cover the gap.
+::q Usual order for scaling a relational database?
+::o Shard first || Scale up, add read replicas, then shard || Add more app servers || Switch to NoSQL first
+::e Each step adds complexity; take the simplest one that solves the measured problem.

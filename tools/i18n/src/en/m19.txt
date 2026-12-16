@@ -1,0 +1,71 @@
+@@ testing-strategy
+::metrics kind=Test type | n=How many | speed=Speed
+## 1
+::title The pyramid
+::text
+Lots of fast, cheap **unit tests** at the bottom; fewer **integration** and **contract** tests; a small number of slow **end-to-end** tests at the top. Above that, tests you run against real or production-like systems: **load** and **chaos**.
+
+Inverting the pyramid (mostly E2E) gives slow, flaky pipelines nobody trusts.
+## 2
+::title Lab: what does each catch?
+::text
+Browse the layers. In a microservice world, **contract tests** are especially valuable: each consumer records what it expects from an API, and the provider's pipeline fails if a change would break it, without spinning up the whole system.
+
+**Chaos engineering** deliberately kills instances or adds latency in a controlled way to prove your resilience features work.
+::key Test where bugs are cheapest to find. Push checks down the pyramid; keep E2E for the few journeys that must never break.
+::lab.title Test type
+::lab.t Test
+::lab.t.unit Unit tests
+::lab.t.integ Integration tests
+::lab.t.contract Contract tests
+::lab.t.e2e End-to-end tests
+::lab.t.load Load tests
+::lab.t.chaos Chaos experiments
+@@ cicd-deploys
+::metrics strat=Strategy | hit=Users hit by the bug | roll=Rollback
+## 1
+::title The pipeline
+::text
+**Continuous integration**: every push builds, runs tests and security scans, and produces one immutable artifact (a container image). **Continuous delivery**: that artifact is promoted through environments, ideally to production many times a day.
+
+Small, frequent releases are safer than big rare ones: less changes at once, easier to find what broke.
+## 2
+::title Lab: ship v42
+::text
+v42 passed every test, but crashes on a kind of real traffic the tests never saw. Choose how it goes out and see how many users it hurts.
+
+**Canary + automatic rollback** and **feature flags** turn a would-be outage into a blip most users never notice.
+::key Assume some bugs reach production. Limit the blast radius (canary, flags) and make rollback fast and automatic.
+::lab.title Deploy strategy
+::lab.s Strategy
+::lab.s.bigbang All at once
+::lab.s.rolling Rolling update
+::lab.s.bluegreen Blue-green
+::lab.s.canary Canary 5% + auto-rollback
+::lab.s.flag Feature flag (dark launch)
+## 3
+::title Database migrations
+::text
+During a deploy, old and new code run at the same time against the same database. So schema changes must be **backward compatible**: never rename or drop a column in one step.
+
+Use **expand → migrate → contract**: add the new thing, move code and data over gradually, remove the old thing in a later release.
+::note1.title Expand → migrate → contract
+::note1.text
+1 add new column (nullable)
+2 deploy code writing both
+3 backfill old rows
+4 deploy code reading new
+5 drop old column later
+@@ quiz
+::q Which test catches “the Orders service renamed a field and broke Billing” without running the whole system?
+::o Unit test || Contract test || Load test || Chaos experiment
+::e Consumer-driven contracts fail the provider’s build when it breaks a consumer’s expectations.
+::q Which strategy exposes the fewest users to a bad release by default?
+::o All at once || Blue-green || Canary with automatic rollback || Rolling update
+::e Only a small slice gets the new version until metrics prove it healthy.
+::q Safest way to rename a database column during continuous deploys?
+::o ALTER TABLE RENAME in one release || Expand → migrate → contract over several releases || Take the site down || Use a new database
+::e Old and new code overlap during deploys, so each step must stay compatible.
+::q What do feature flags let you do?
+::o Skip testing || Turn features on/off for chosen users without deploying || Speed up CI || Encrypt data
+::e Ship dark, enable gradually, and disable instantly if something goes wrong.

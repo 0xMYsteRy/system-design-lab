@@ -1,0 +1,118 @@
+@@ web-vs-app-server
+::metrics who=Handled by | what=Request type
+## 1
+::title The web server
+::text
+A **web server** (NGINX, Apache, Caddy) speaks HTTP extremely efficiently. It serves static files, terminates TLS, compresses responses, enforces limits and handles tens of thousands of idle connections cheaply.
+
+It does not know your business rules.
+## 2
+::title The application server
+::text
+An **application server** runs your code: Express, Django, Spring Boot, Rails. It handles routing, authentication, business logic and database access, and returns JSON or HTML.
+
+NGINX acts as a **reverse proxy**: it forwards dynamic requests to the app and serves static files itself.
+::key Web server = HTTP plumbing and static files. App server = your logic. Put the first in front of the second.
+::note1.title nginx.conf
+::note1.text
+location /static/ { root /var/www; }
+location /api/ {
+  proxy_pass http://app:3000;
+}
+## 3
+::title The modern version
+::text
+Today the "web server" role is often split across a CDN (static files), a cloud load balancer or Kubernetes ingress (TLS, routing), and a sidecar proxy. App servers run as containers that can be added and removed freely.
+
+The idea is the same: thin, fast HTTP layer in front, stateless app logic behind.
+@@ architecture-patterns
+::metrics arch=Architecture | deploy=Deploys | team=Team scaling | fail=Failure mode
+## 1
+::title Monolith
+::text
+One codebase, one deploy, one database. Fast to build, easy to debug and test. Start here.
+
+Most successful products started as monoliths (Shopify and Stack Overflow still run large ones). Its limits show up with many teams stepping on each other.
+## 2
+::title Layered
+::text Presentation → business → data access. Each layer only calls the one below. Keeps a monolith organised.
+## 3
+::title Service-oriented (SOA)
+::text Coarse services talk through an enterprise service bus, often sharing a database. The predecessor of microservices.
+## 4
+::title Microservices
+::text
+Small services, each owning its data and deployed independently. Scales teams; costs a lot in operations, observability and network failures.
+
+Each service has its own database, so no other team can break it by changing a shared table. The price: distributed transactions, network failures, versioned APIs, and a lot more infrastructure.
+## 5
+::title Lab: compare side by side
+::text
+Switch between the four and compare deploys, team scaling and failure modes.
+
+The usual **evolution path**: a well-structured monolith (modular, layered) → extract a few services where scaling or team ownership demands it → more services only as the organisation grows.
+::key Microservices solve an organisational problem (many teams) at a technical cost. Don’t start there with five engineers.
+::lab.title Architecture
+::lab.a Pattern
+::lab.a.mono Monolith
+::lab.a.layer Layered
+::lab.a.soa Service-oriented (SOA)
+::lab.a.micro Microservices
+@@ gateway-discovery
+::metrics piece=Component | job=Job
+## 1
+::title The API gateway
+::text
+Clients shouldn't need to know about 40 internal services. An **API gateway** is the single entry point: it authenticates requests, applies rate limits, routes to the right service, and can combine several calls into one response for mobile apps.
+
+Keep business logic **out** of the gateway, or it becomes a new monolith that every team must change.
+## 2
+::title Where is “orders” right now?
+::text
+Services run as many instances whose IP addresses change constantly: autoscaling, deploys, crashes. Hard-coding addresses is impossible.
+
+**Service discovery** answers "where are the healthy instances of orders right now?"
+## 3
+::title Service registry
+::text Instances **register** themselves and send heartbeats; dead ones drop out. Callers either ask the registry and pick an instance (**client-side discovery**) or call a stable name that a load balancer resolves (**server-side discovery**, like Kubernetes Services and DNS).
+## 4
+::title Sidecars and service mesh
+::text
+In a **service mesh** (Istio, Linkerd), every service gets a small proxy beside it (a **sidecar**). All traffic goes through these proxies, which add mutual TLS, retries, timeouts, circuit breaking and metrics, without changing application code.
+
+Powerful for large fleets, but it's more infrastructure to run and debug.
+::key Gateway for north-south traffic (clients → services). Discovery and mesh for east-west traffic (service → service).
+@@ modern-patterns
+::metrics style=Style | good=Good for
+## 1
+::title Event-driven
+::text
+Instead of the order service calling email, inventory and analytics directly, it publishes one event: **OrderPlaced**. Each interested service subscribes and reacts on its own.
+
+New consumers can be added without touching the producer. The trade-off: flows are harder to follow, and you must handle duplicates and ordering.
+## 2
+::title Serverless
+::text
+With **serverless** (AWS Lambda, Cloud Functions, Cloudflare Workers) you deploy functions, and the platform runs as many copies as needed, down to zero when idle. You pay per invocation.
+
+Great for glue code, webhooks and spiky workloads. Watch for cold starts, execution time limits, and costs at constant high load.
+## 3
+::title Backend for frontend
+::text
+A **BFF** is a thin backend per client type. The mobile BFF returns compact payloads tuned for slow networks; the web BFF returns richer data. Each frontend team owns its BFF.
+
+And remember the **modular monolith**: one deployable, but with strict internal module boundaries. It gives much of the structure of microservices without the network.
+::key Pick the simplest style that fits. Mixing them is normal: a modular monolith that emits events, plus a few functions for glue.
+@@ quiz
+::q Which job belongs to a web server like NGINX rather than the app server?
+::o Calculating order totals || Serving static files and terminating TLS || Writing to the database || Checking business permissions
+::e NGINX handles HTTP plumbing; business logic lives in the app server.
+::q A 6-person startup is choosing an architecture. Best default?
+::o 30 microservices || A well-structured monolith || SOA with an ESB || Serverless only
+::e A modular monolith is fastest to build and change; extract services later when needed.
+::q What does service discovery solve?
+::o Encrypting traffic || Finding the current healthy instances of a service || Caching responses || Choosing a database
+::e Instances change constantly; a registry or DNS tracks where they are.
+::q In microservices, why does each service own its database?
+::o Databases are free || So teams can change schemas and deploy independently || To avoid backups || For faster joins
+::e A shared database couples services; owning data keeps them independent.

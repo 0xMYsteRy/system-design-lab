@@ -1,4 +1,5 @@
 import { num, pct, ms, table, grade } from '../util.js';
+import { tx } from '../i18n.js';
 
 const failover = {
   id: 'redundancy-failover',
@@ -57,7 +58,7 @@ const failover = {
             state: st, flows: f,
             set: { s: { label: deadP && v.red ? 'DB (promoted)' : 'DB standby' } },
             m: { site: up ? (slow ? ['Up, but slower (cache gone)', 'warn'] : ['Up', 'good']) : ['DOWN', 'bad'], spof: [String(spof), spof ? 'bad' : 'good'] },
-            out: v.red ? 'Each failure now costs capacity, not availability. The standby DB is promoted automatically (a few seconds to a minute).' : 'One machine of each kind: any of them failing takes the site down (the cache only makes it slow).',
+            out: v.red ? tx('Each failure now costs capacity, not availability. The standby DB is promoted automatically (a few seconds to a minute).', 'Giờ mỗi sự cố chỉ làm hụt năng lực, không làm mất availability. DB standby được promote tự động (vài giây tới một phút).') : tx('One machine of each kind: any of them failing takes the site down (the cache only makes it slow).', 'Mỗi loại một máy: cái nào hỏng cũng kéo sập site (riêng cache chỉ làm chậm đi).'),
           };
         },
       },
@@ -121,7 +122,7 @@ A **rate limiter** caps how many requests each client (user, API key, IP) can ma
             state: { b: tokens === 0 ? 'bad' : 'ok', api: load > 0.9 ? 'hot' : undefined },
             flows: [['good', 'rl', 'req', { rate: 0.8 }], ['rl', 'api', 'req', { rate: 0.8 + allowed / 60 }], ['bot', 'rl', 'req', { rate: Math.min(5, v.botRate / 50) }], ['rl', 'bot', 'fail', { rate: Math.min(4, rej / 50), failAt: 0.25 }]],
             m: { in: num(v.botRate + 50) + ' req/s', ok: num(allowed + 50) + ' req/s', rej: [num(rej) + ' req/s', rej ? 'warn' : 'good'], srv: load > 0.9 ? ['Busy', 'warn'] : ['Healthy', 'good'] },
-            out: `Each request takes a token; tokens refill at ${v.refill}/s up to ${v.cap}. The script can burst ${v.cap} requests, then is held to ${v.refill}/s. Extra requests get <b>429 Too Many Requests</b> with a Retry-After header.`,
+            out: tx(`Each request takes a token; tokens refill at ${v.refill}/s up to ${v.cap}. The script can burst ${v.cap} requests, then is held to ${v.refill}/s. Extra requests get <b>429 Too Many Requests</b> with a Retry-After header.`, `Mỗi request lấy một token; token được nạp lại ${v.refill}/s, tối đa ${v.cap}. Script được bùng nổ ${v.cap} request, rồi bị giữ ở ${v.refill}/s. Request thừa nhận <b>429 Too Many Requests</b> kèm header Retry-After.`),
           };
         },
       },
@@ -191,7 +192,7 @@ const retries = {
             state: { p: recovering ? 'ok' : 'bad', cb: open ? 'hot' : undefined },
             flows: v.cb ? [['u', 'a', 'req', { rate: 2 }], ['a', 'cb', open ? 'fail' : 'req', { rate: 2, failAt: 0.9 }], ...(open ? [['cb', 'p', 'ctrl', { rate: 0.3, edge: { label: 'trial request' } }]] : [['cb', 'p', 'req', { rate: 2 * load / base }]])] : [['u', 'a', 'req', { rate: 2 }], ['a', 'p', recovering ? 'req' : 'fail', { rate: Math.min(6, 2 * load / base) }]],
             m: { amp: [(load / base).toFixed(1) + '×', grade(load / cap, 1.05, 1.5)], state: recovering ? ['Recovering', 'good'] : ['Can’t recover', 'bad'], user: open ? ['Fast error / fallback', 'warn'] : recovering ? ['Working', 'good'] : ['Failing', 'bad'] },
-            out: `With ${v.r} retries and ${pct(failRate)} of calls failing, each user request becomes <b>${mult.toFixed(2)}</b> calls on average. Payments needs load below its capacity to recover.`,
+            out: tx(`With ${v.r} retries and ${pct(failRate)} of calls failing, each user request becomes <b>${mult.toFixed(2)}</b> calls on average. Payments needs load below its capacity to recover.`, `Với ${v.r} lần retry và ${pct(failRate)} lời gọi thất bại, mỗi request của người dùng trung bình thành <b>${mult.toFixed(2)}</b> lời gọi. Payments cần tải thấp hơn năng lực của nó mới hồi phục được.`),
           };
         },
       },

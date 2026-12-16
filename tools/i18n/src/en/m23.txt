@@ -1,0 +1,334 @@
+@@ design-rate-limiter
+::metrics burst=Worst 60 s burst | mem=Counter memory | lat=Added latency
+## 1
+::title Requirements
+::text
+A rate limiter protects shared services from floods, abusive clients and runaway scripts, and enforces the quota each customer paid for.
+
+The hard parts are not the idea but the details: **which algorithm**, **where the counters live** when there are dozens of gateways, and **what to do when the limiter itself breaks**.
+::note1.title Functional
+::note1.text
+- limit by API key, user or IP
+- different limits per plan and endpoint
+- reject with 429 + Retry-After
+- show remaining quota in headers
+::note2.title Non-functional
+::note2.text
+- 1M requests/s across 50 gateways
+- adds < 1 ms to each request
+- limiter failure must not take
+  down the API
+- accurate within a few percent
+## 2
+::title Where it lives
+::text
+Client-side limits are easy to bypass, so the real check runs on the server. The usual place is **middleware in the API gateway**: every request passes through it anyway, and rejected requests never reach the backends.
+
+A rejected request gets **429 Too Many Requests** with `Retry-After` and `X-RateLimit-Remaining` headers, so well-behaved clients slow down instead of hammering.
+::key Reject as early as possible: a request stopped at the gateway costs almost nothing.
+## 3
+::title Lab: pick an algorithm
+::text
+Every algorithm answers the same question, "has this key used up its quota?", with a different trade-off between **accuracy**, **memory** and **burst behaviour**.
+
+Switch algorithms and watch the worst-case burst and the memory for millions of keys.
+::key Fixed windows double at the edges, logs cost memory, and the sliding counter or token bucket is the usual sweet spot.
+::lab.title Algorithm
+::lab.alg Algorithm
+::lab.alg.fixed Fixed window counter
+::lab.alg.log Sliding window log
+::lab.alg.slide Sliding window counter
+::lab.alg.bucket Token bucket (burst = limit / 4)
+::lab.limit Limit per minute
+::lab.keys Active API keys
+## 4
+::title Lab: counting across gateways
+::text
+With 50 gateways, a client's requests land on many nodes. Counting **locally** is fast but lets the client multiply its quota. A **central Redis** is exact but adds a network hop to every request.
+
+The common compromise: count locally and **sync** to a shared store every few seconds, accepting a small, bounded overshoot.
+::lab.title Where counters live
+::lab.mode Counters
+::lab.mode.local Local memory on each gateway
+::lab.mode.central Central Redis on every request
+::lab.mode.hybrid Local + sync to Redis
+::lab.n Gateway nodes
+::lab.sync Sync interval (hybrid)
+## 5
+::title Failure and rules
+::text
+The limiter must never be the reason the API is down. If Redis is unreachable, most systems **fail open**: let traffic through, fall back to local counters, and page someone. Login and payment endpoints may **fail closed** because brute-force abuse costs more than a short outage.
+
+Rules (limits per plan, per endpoint) live in a config store and are **cached in each gateway**, so rule lookups never add latency.
+::key Decide ahead of time what happens when the limiter fails. Usually: fail open, alert, and degrade to local limits.
+::note1.text
+Redis down → fail OPEN for most APIs
+(serve traffic, alert loudly)
+fail CLOSED only where abuse is worse
+than an outage (login, payments)
+@@ design-notification-system
+::metrics ok=Delivered | dup=Duplicate sends / day | load=Load on provider
+## 1
+::title Requirements
+::text
+Many product teams want to "send the user something". A notification system gives them **one API** and takes care of channels, templates, preferences, retries and provider quirks.
+
+Third-party providers (Apple/Google push, email and SMS gateways) are slow, rate-limited and sometimes down. The design is mostly about absorbing that.
+::note1.title Brief
+::note1.text
+- push, email and SMS
+- 10M notifications a day, spikes 10×
+- one-time codes in seconds,
+  marketing can wait
+- never send twice, never ignore an
+  opt-out
+::note2.title Numbers
+::note2.text
+10M / 86,400 s ≈ 115 /s average
+peak ≈ 1,200 /s
+SMS costs money per message
+providers throttle and fail
+## 2
+::title High-level design
+::text
+The API validates the request, checks **preferences** (opted out? quiet hours?), renders the template and drops a message on the **queue for that channel**. Workers pull from the queues and call the provider.
+
+Separate queues mean a slow SMS gateway can't hold up push notifications, and each channel scales its workers independently.
+::key Queues between "decide to notify" and "talk to the provider" turn provider slowness into a backlog, not an outage.
+## 3
+::title Lab: retries without spam
+::text
+Providers fail. Retrying fixes most failures, but **how** you retry matters: immediate retries hammer a provider that is already struggling, and retrying a request that timed out *after* it succeeded sends the user the same message twice.
+
+Push the failure rate up and compare retry policies, then turn on idempotency keys.
+::key Retry with exponential backoff and jitter, and attach an idempotency key so a retry can never become a second message.
+::lab.title Email provider trouble
+::lab.fail Provider failure rate
+::lab.retry Retry policy
+::lab.retry.none No retries
+::lab.retry.fast 3 immediate retries
+::lab.retry.backoff 5 retries, exponential backoff + jitter
+::lab.dedupe Idempotency key per notification
+## 4
+::title Priorities and respect
+::text
+**Priorities**: a login code must arrive in seconds even when a marketing blast of millions is queued. Give urgent messages their own queue and workers.
+
+**Respect the user**: check opt-outs at send time, not just when the job was created; hold non-urgent messages during quiet hours; cap how many each user gets per day. Keep a **notification log** so support can answer "did we send it?".
+::note1.text
+per-user limits: max 3 marketing
+pushes a day
+quiet hours in the user’s time zone
+log every send for support
+@@ design-search-autocomplete
+::metrics rps=Suggest requests / s (peak) | origin=Reaching servers / s | p99=p99
+## 1
+::title Requirements
+::text
+Autocomplete looks small, but every **keystroke** is a request. A 10-character query typed letter by letter is up to 10 lookups, and users notice anything slower than about 100 ms.
+
+The design trick is to do the expensive work (counting and ranking) **offline**, so each lookup is a cheap read.
+::note1.title Brief
+::note1.text
+- top 5 suggestions for the typed prefix
+- ranked by popularity
+- 10M daily users, 10 searches each
+- p99 under 100 ms (feels instant)
+- new trends appear within hours
+## 2
+::title Lab: keystrokes multiply traffic
+::text Multiply users by searches by keystrokes and the numbers get large fast. Two cheap tricks cut it down: **debounce** in the client (only ask after a short pause) and **cache** popular prefixes in the browser and at the CDN, since short prefixes are shared by everyone.
+::key For keystroke traffic, the cheapest request is the one the client never sends.
+::lab.title Traffic
+::lab.dau Daily users
+::lab.deb Client debounce
+::lab.deb.d0 None: request every keystroke
+::lab.deb.d100 100 ms after typing pauses
+::lab.deb.d250 250 ms after typing pauses
+::lab.hit Cache hit rate (edge + browser)
+## 3
+::title The prefix index
+::text
+Store queries in a **trie** (prefix tree): each node is a prefix, children add one character. Finding completions by walking the whole subtree under "be" would scan thousands of queries.
+
+Instead, **cache the top 5 at every node** when the index is built. A lookup is then: walk to the node for the prefix (one step per character) and return its list. No ranking at request time.
+::key Precompute the answer for every prefix. Lookups become a short walk and a read.
+::note1.title Trie node "be"
+::note1.text
+children: a c d e g h l n s t…
+top5: best buy, beyonce, bed bath,
+      best movies, bears
+## 4
+::title Building it and keeping it fresh
+::text
+Completed searches go to a log. An **aggregator** counts queries (weighting recent days more), a builder produces a new trie snapshot, and servers **swap** to it atomically. Hourly or daily builds are fine for most products; a small **streaming** path can add trending queries within minutes.
+
+At scale, **shard by prefix**, but by traffic, not alphabet: "s" gets far more lookups than "x", so hot prefixes get their own shards. Filter offensive or unsafe suggestions during the build, not per request.
+@@ design-web-crawler
+::metrics pps=Pages / s | month=Pages / month | mem=Seen-filter memory
+## 1
+::title Requirements & numbers
+::text A crawler is a loop: take a URL, fetch it, store the page, extract its links, add the new ones to the list. The loop is simple; doing it **a billion times a month** without being rude, wasteful or stuck is the design.
+::note1.title Brief
+::note1.text
+- crawl 1B pages a month for search
+- be polite: never overload a site
+- obey robots.txt
+- skip pages already seen
+- recrawl important pages often
+::note2.title Napkin math
+::note2.text
+1B / 2.6M s ≈ 400 pages/s
+× 500 KB ≈ 200 MB/s ≈ 1.6 Gbps
+× 1 month ≈ 500 TB raw
+(compressed, maybe 100 TB)
+## 2
+::title The crawl loop
+::text The **frontier** holds URLs waiting to be fetched. **Fetchers** download pages (with a local DNS cache, since DNS lookups are surprisingly slow). The **parser** stores the page and extracts links. Each link is checked against a **seen filter** so only new URLs go back into the frontier.
+## 3
+::title Lab: speed vs politeness
+::text
+Throughput is capped twice: by how many fetches you run at once, and by **politeness**, since you may hit any single host only every few seconds. If the frontier is full of URLs from a few big sites, extra fetchers just wait.
+
+Find the settings that reach 400 pages per second, and see which limit bites.
+::key A polite crawler is limited by host diversity, not machines. The frontier must interleave many hosts.
+::lab.title Crawl throughput
+::lab.fetchers Concurrent fetches
+::lab.lat Average fetch time
+::lab.hosts Distinct hosts in frontier
+::lab.delay Delay between hits to one host
+## 4
+::title Lab: "have we seen this URL?"
+::text
+Every page has dozens of links, most already known. Checking billions of URLs against an exact set needs hundreds of gigabytes. A **Bloom filter** answers "probably seen" or "definitely new" in about 10 bits per URL, at the cost of occasionally skipping a page that was actually new.
+
+Try different sizes and false-positive rates.
+::key When a small error rate is acceptable, probabilistic structures shrink memory by 10–50×.
+::lab.title Bloom filter
+::lab.urls URLs seen so far
+::lab.fp False-positive rate
+::lab.fp.p10 10%
+::lab.fp.p1 1%
+::lab.fp.p01 0.1%
+## 5
+::title Traps and priorities
+::text
+**Robots.txt**: fetch and cache it per host before crawling; obey disallow rules and crawl-delay. **Spider traps** (endless calendars, session ids in URLs) generate infinite new URLs; cap depth, URL length and pages per host. **Content dedupe**: many URLs serve the same page; hash or simhash the content and skip near-duplicates.
+
+**Priority**: the frontier is really two layers: priority queues (important or frequently-changing pages first) feeding per-host queues (politeness). Recrawl news sites hourly and static pages monthly.
+::note1.text
+trap: /calendar?month=2099-01 → next
+guard: max depth, max URL length,
+max pages per host per crawl
+@@ design-key-value-store
+::metrics w=Writes | r=Reads | cons=Consistency | lat=p99
+## 1
+::title Requirements
+::text
+This is the design behind Amazon's Dynamo, Cassandra and Riak. No single machine can hold the data or survive alone, so data is **partitioned** across nodes and **replicated** to several of them.
+
+The interesting choice is how many replicas must answer before a read or write counts as done.
+::note1.title Brief
+::note1.text
+- put(key, value), get(key)
+- 100 TB, keeps growing
+- always writable, even during failures
+- p99 under 10 ms
+- consistency tunable per use case
+## 2
+::title Partition and replicate
+::text
+Keys are placed on a **hash ring** with virtual nodes (see Consistent Hashing), so adding a node moves only a small slice of keys. Each key is stored on the **next N nodes** clockwise from its position, typically N = 3.
+
+Any node can act as **coordinator** for a request: it hashes the key, finds the N replicas and talks to them in parallel.
+## 3
+::title Lab: quorums
+::text
+With **N** replicas, a write waits for **W** acknowledgements and a read for **R** answers. If **R + W > N**, read and write sets always overlap, so reads see the latest write. Smaller quorums are faster and stay available through more failures, but reads can be stale.
+
+Try N=3, W=2, R=2, then take nodes down. Then try W=1, R=1.
+::key R + W > N gives strong reads. Lower quorums buy latency and availability with staleness.
+::lab.title Replication settings
+::lab.n Replicas (N)
+::lab.w Write quorum (W)
+::lab.r Read quorum (R)
+::lab.down Replica nodes down
+## 4
+::title Healing after failures
+::text
+**Hinted handoff**: if a replica is down, another node accepts the write with a note ("this belongs to B") and forwards it when B returns. **Read repair**: when a read sees replicas disagree, the coordinator writes the newest value back to the stale ones. **Anti-entropy**: replicas compare **Merkle trees** (hashes of key ranges) and sync only the ranges that differ.
+
+Concurrent writes to the same key are resolved with **last-write-wins** timestamps (simple, can lose data) or **vector clocks** (detect conflicts, let the app merge). Membership spreads by **gossip**, and each node stores data in an **LSM tree** for fast writes.
+::key An always-writable store accepts temporary disagreement and pays it back with background repair.
+@@ design-payment-system
+::metrics dup=Double charges / day | unk=Unknown-state payments | risk=Money at risk / day
+## 1
+::title Requirements
+::text
+Payments are a small amount of traffic with a very high price for mistakes. A slow checkout is annoying; a double charge or a lost payment is a support ticket, a refund and lost trust.
+
+We don't store card numbers: a **payment processor** (PSP) collects card details and talks to the card networks. Our job is orchestration, state and money accounting.
+::note1.title Brief
+::note1.text
+- take card payments at checkout
+- 1M payments a day, peaks 50×
+- never charge twice, never lose one
+- full audit trail
+- card data handled by the processor
+::note2.title Priorities
+::note2.text
+correctness  > latency
+auditability > simplicity
+12 payments/s is easy;
+getting each one right is not
+## 2
+::title The happy path
+::text
+Checkout creates a **payment** record in state `created`, asks the processor to charge, moves to `succeeded` or `failed`, and writes the money movement to the **ledger**. The processor also sends a **webhook** when the outcome is final, because card payments can settle later.
+
+Simple, until the network times out halfway.
+## 3
+::title Lab: timeouts and retries
+::text
+A timeout tells you nothing: the charge may or may not have happened. Not retrying leaves payments in limbo; retrying blindly can charge twice.
+
+Raise the timeout rate and add retries, then turn on idempotency keys.
+::key Every call that moves money carries an idempotency key, so retries are safe by construction.
+::lab.title Retries
+::lab.to Calls that time out
+::lab.retries Automatic retries
+::lab.idem Send an idempotency key
+## 4
+::title Ledger and reconciliation
+::text
+The **ledger** is append-only and **double-entry**: every movement debits one account and credits another, so totals always sum to zero and mistakes show up as imbalances. Never update or delete entries; correct them with new ones.
+
+**Webhooks** can arrive twice or out of order, so handlers are idempotent and drive a strict **state machine**. Every day, **reconciliation** compares the ledger with the processor's settlement file and flags anything that doesn't match for a human.
+::key Assume every external call can repeat, reorder or vanish. Idempotency, an immutable ledger and daily reconciliation catch all three.
+::note1.title Double-entry
+::note1.text
+debit  customer_receivable  $40
+credit merchant_payable     $40
+every entry balances to zero
+@@ quiz
+::q Why does a fixed-window rate limiter let some clients exceed their limit?
+::o Redis is slow || A client can use the full limit at the end of one window and again at the start of the next || Clients can change their API key || Windows are too long
+::e Back-to-back windows allow up to 2× the limit in a short span. Sliding windows and token buckets fix this.
+::q The shared Redis behind your rate limiter goes down. What do most public APIs do?
+::o Reject all traffic with 429 || Fail open: serve traffic, fall back to local limits and alert || Restart every gateway || Switch to client-side limits
+::e The limiter should not cause an outage. Sensitive endpoints like login may fail closed instead.
+::q A notification worker times out calling the email provider and retries. How do you avoid sending the email twice?
+::o Never retry || Attach an idempotency key per notification and skip ids already sent || Use a bigger queue || Send by SMS instead
+::e Timeouts are ambiguous; idempotency turns a retry into a no-op when the first attempt succeeded.
+::q How does autocomplete answer a prefix lookup in a few milliseconds?
+::o It scans all queries that start with the prefix || Each trie node stores its precomputed top-k completions || It asks a machine-learning model on every keystroke || It queries the logs database
+::e Ranking is done offline when the index is built; lookups just walk to the node and read its list.
+::q Your crawler has 5,000 fetchers but crawls slowly, and the frontier holds URLs from only a few sites. Why?
+::o DNS is down || Politeness limits how often each host can be hit, so host diversity is the bottleneck || The Bloom filter is too small || Pages are too large
+::e Throughput is bounded by hosts ÷ per-host delay. More hosts in the frontier, not more fetchers, is the fix.
+::q With N = 3 replicas, which setting guarantees reads see the latest acknowledged write?
+::o W = 1, R = 1 || W = 2, R = 2 || W = 1, R = 2 || W = 3, R = 0
+::e R + W > N means every read quorum overlaps every write quorum: 2 + 2 > 3.
+::q A charge request to the payment processor times out. What is the safe next step?
+::o Mark it failed and ask the customer to pay again || Retry with the same idempotency key, or query the processor for the result || Retry with a new request id || Refund immediately
+::e The charge may have succeeded. The same key makes the retry return the original result instead of charging twice.

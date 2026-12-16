@@ -1,4 +1,5 @@
 import { num, bytes, ms, pct, table, grade, gbps } from '../util.js';
+import { tx } from '../i18n.js';
 
 const LADDER = [
   ['l1', 'L1 cache read', 1e-9, '1 ns'],
@@ -74,7 +75,7 @@ Know the size of common objects. These two tables, plus the latency ladder, cove
           return {
             state,
             m: { op: row[1], real: row[3], human: human(row[2]) },
-            out: `If reading the CPU cache took <b>1 second</b>, a <b>${row[1].toLowerCase()}</b> would take <span class="big">${human(row[2])}</span>`,
+            out: tx(`If reading the CPU cache took <b>1 second</b>, a <b>${row[1].toLowerCase()}</b> would take <span class="big">${human(row[2])}</span>`, `Nếu đọc CPU cache mất <b>1 giây</b>, thì <b>${row[1].toLowerCase()}</b> sẽ mất <span class="big">${human(row[2])}</span>`),
           };
         },
       },
@@ -158,7 +159,7 @@ Add a little more so you can lose a server or a whole zone during the peak.`,
             set: { u: { sub: num(dau) }, more: { label: `+ ${need - 6} more` } },
             flows: [['u', 'lb', 'req', { rate: Math.min(4, 0.5 + Math.log10(peak + 1) * 0.6) }], ...SERVERS.slice(0, shown).map((s) => ['lb', s, 'req', { rate: 0.5 }])],
             m: { avg: num(avg) + ' /s', peak: [num(peak) + ' /s', grade(peak, 50000, 500000)], servers: String(need) },
-            out: table([['Requests per day', num(perDay)], ['Average', num(avg) + ' req/s'], ['Peak', num(peak) + ' req/s'], ['Servers at 70% load', need]]),
+            out: table([[tx('Requests per day', 'Request mỗi ngày'), num(perDay)], [tx('Average', 'Trung bình'), num(avg) + ' req/s'], [tx('Peak', 'Đỉnh'), num(peak) + ' req/s'], [tx('Servers at 70% load', 'Số server ở mức tải 70%'), need]]),
           };
         },
       },
@@ -255,7 +256,7 @@ Egress is often the largest cloud bill item. That is a big reason to serve media
             m: { day: bytes(day), total: [bytes(total), grade(total, 1e15, 1e17)], in: gbps(inB), out: gbps(outB) },
             set: { obj: { sub: bytes(mediaB) + '/day' }, db: { sub: bytes(textB) + '/day' } },
             show: ['u', 'api', 'db', 'obj', ...(v.rep >= 2 ? ['r1'] : []), ...(v.rep >= 3 ? ['r2'] : [])],
-            out: table([['Text per day', bytes(textB)], ['Media per day', bytes(mediaB)], ['Per year (1 copy)', bytes(day * 365)], ['Total raw disk', bytes(total)], ['Egress', gbps(outB)]]),
+            out: table([[tx('Text per day', 'Văn bản mỗi ngày'), bytes(textB)], [tx('Media per day', 'Media mỗi ngày'), bytes(mediaB)], [tx('Per year (1 copy)', 'Mỗi năm (1 bản)'), bytes(day * 365)], [tx('Total raw disk', 'Tổng disk thô'), bytes(total)], ['Egress', gbps(outB)]]),
           };
         },
       },
@@ -338,7 +339,7 @@ Three app servers at 99.9% each give an app tier of about nine nines (if their f
             set: { a1: { sub: pct(appA, 2) }, a2: { sub: pct(appA, 2) }, a3: { sub: pct(appA, 2) }, db: { badge: v.chain ? `+${v.chain} services` : null } },
             flows: [['u', 'lb', 'req'], ...apps.map((a) => ['lb', a, 'req']), ...apps.map((a) => [a, 'db', 'read']), ...(v.dbs ? [['db', 'db2', 'data', { rate: 0.5 }]] : [])],
             m: { avail: [pct(total, 3), total >= 0.9999 ? 'good' : total >= 0.999 ? 'warn' : 'bad'], down: downtime(total) },
-            out: table([['App tier', pct(tierApp, 5)], ['Database tier', pct(dbA, 5)], ['Series penalty', pct(Math.pow(0.999, v.chain), 2)], ['Whole system', pct(total, 4)]]),
+            out: table([[tx('App tier', 'Tầng app'), pct(tierApp, 5)], [tx('Database tier', 'Tầng database'), pct(dbA, 5)], [tx('Series penalty', 'Thiệt hại do nối tiếp'), pct(Math.pow(0.999, v.chain), 2)], [tx('Whole system', 'Cả hệ thống'), pct(total, 4)]]),
           };
         },
       },

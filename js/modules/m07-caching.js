@@ -1,4 +1,5 @@
 import { ms, num, pct, bytes, table, grade } from '../util.js';
+import { tx } from '../i18n.js';
 
 const why = {
   id: 'why-cache',
@@ -46,7 +47,7 @@ Caching works because access is uneven: roughly **80% of reads touch 20% of the 
             flows: [['u', 'app', 'req', { rate: 2.5 }], ['app', 'c', 'hit', { rate: 2.5 * h + 0.05 }], ['app', 'db', 'miss', { rate: 2.5 * (1 - h) + 0.05 }], ['db', 'c', 'write', { rate: 2.5 * (1 - h) + 0.05 }]],
             set: { db: { bar: load } }, state: { db: load > 0.7 ? 'hot' : undefined },
             m: { hit: pct(h), lat: [ms(lat).replace(' ms', '') + ' ms', grade(lat, 5, 12)], db: [pct(load), grade(load, 0.5, 0.8)] },
-            out: `Going from 90% to 99% sounds small, but misses drop from 10 to 1 in 100: the database load falls <b>10×</b>.`,
+            out: tx(`Going from 90% to 99% sounds small, but misses drop from 10 to 1 in 100: the database load falls <b>10×</b>.`, `Từ 90% lên 99% nghe nhỏ, nhưng miss giảm từ 10 xuống 1 trên 100: tải database giảm <b>10 lần</b>.`),
           };
         },
       },
@@ -111,7 +112,7 @@ Very fast and great for write-heavy counters (views, likes), but if the cache no
             flows: v.crash ? [['app', 'db', v.p === 'back' ? 'fail' : 'write'], ['app', 'c', 'fail', { rate: 0.5 }]] : P.flows,
             state: { c: v.crash ? 'down' : undefined }, set: { db: { badge: lost ? 'writes lost!' : null, badgeCls: 'bad' } },
             m: { pol: P.name, lat: P.lat, loss: lost ? ['Unflushed writes gone', 'bad'] : P.loss, fresh: P.fresh },
-            out: 'Rule of thumb: <b>user profile edits</b> → write-through or cache-aside with invalidation. <b>Bulk imports</b> → write-around. <b>View counters</b> → write-back.',
+            out: tx('Rule of thumb: <b>user profile edits</b> → write-through or cache-aside with invalidation. <b>Bulk imports</b> → write-around. <b>View counters</b> → write-back.', 'Quy tắc kinh nghiệm: <b>sửa hồ sơ người dùng</b> → write-through hoặc cache-aside kèm invalidation. <b>Import hàng loạt</b> → write-around. <b>Bộ đếm lượt xem</b> → write-back.'),
           };
         },
       },
@@ -206,7 +207,7 @@ A good policy keeps the keys that will be needed again soon. Nobody knows the fu
             set, state: { ...st, out: r.lastEvent.victim ? 'bad' : undefined }, add: ['out'],
             flows: r.lastEvent.hit ? [['req', 'c', 'hit']] : [['req', 'c', 'req'], ['c', 'db', 'miss', { rate: 0.6 }]],
             m: { now: `#${v.t}: ${r.lastEvent.k}`, res: r.lastEvent.hit ? ['Hit', 'good'] : ['Miss', 'warn'], hits: `${r.hits} / ${r.misses}`, rate: pct(r.hits / v.t) },
-            out: `Stream so far: <code>${SEQ.slice(0, v.t).join(' ')}</code>`,
+            out: tx(`Stream so far: <code>${SEQ.slice(0, v.t).join(' ')}</code>`, `Luồng tới lúc này: <code>${SEQ.slice(0, v.t).join(' ')}</code>`),
           };
         },
       },
@@ -222,6 +223,11 @@ const PATTERNS = {
   aside: { name: 'Cache-aside (lazy loading)', flows: [['app', 'c', 'read'], ['c', 'app', 'miss', { rate: 0.4 }], ['app', 'db', 'read', { rate: 0.4 }], ['app', 'c', 'write', { rate: 0.4 }]], who: 'App', note: 'App checks cache; on miss reads DB and fills cache. Most common. Cache failure = slower, not broken.' },
   through: { name: 'Read-through', flows: [['app', 'c', 'read'], ['c', 'db', 'read', { rate: 0.4 }], ['c', 'app', 'hit']], who: 'Cache library', note: 'App only talks to the cache; the cache loads from DB on a miss. Simpler app code, cache must know the DB.' },
   ahead: { name: 'Refresh-ahead', flows: [['app', 'c', 'read'], ['c', 'app', 'hit'], ['c', 'db', 'async', { rate: 0.4, edge: { label: 'refresh before expiry' } }]], who: 'Cache', note: 'Hot keys are reloaded shortly before their TTL ends, so users rarely see a miss. Wastes work on keys that cool down.' },
+};
+const PATTERNS_VI = {
+  aside: ['App', 'App kiểm tra cache; khi miss thì đọc DB và lấp cache. Phổ biến nhất. Cache hỏng = chậm hơn, không phải sập.'],
+  through: ['Thư viện cache', 'App chỉ nói chuyện với cache; cache tự nạp từ DB khi miss. Code app đơn giản hơn, cache phải biết DB.'],
+  ahead: ['Cache', 'Key nóng được nạp lại ngay trước khi TTL hết, nên người dùng hiếm khi gặp miss. Tốn công cho những key đã nguội.'],
 };
 const patterns = {
   id: 'cache-patterns',
@@ -242,7 +248,7 @@ const patterns = {
       lab: {
         title: 'Loading pattern',
         controls: [{ id: 'p', type: 'select', label: 'Pattern', options: Object.entries(PATTERNS).map(([k, v]) => [k, v.name]), value: 'aside' }],
-        run(v) { const P = PATTERNS[v.p]; return { flows: P.flows, m: { pat: P.name, who: P.who, stale: 'Until TTL' }, out: P.note }; },
+        run(v) { const P = PATTERNS[v.p]; return { flows: P.flows, m: { pat: P.name, who: tx(P.who, PATTERNS_VI[v.p][0]), stale: tx('Until TTL', 'Tới khi hết TTL') }, out: tx(P.note, PATTERNS_VI[v.p][1]) }; },
       },
       text: `**Cache-aside** is the workhorse: the app reads the cache, and on a miss reads the database and writes the result into the cache. **Read-through** moves that logic into the cache layer. **Refresh-ahead** reloads hot keys before they expire.
 
@@ -347,7 +353,7 @@ Fixes: keep a tiny **local in-process cache** for the hottest keys, or **replica
           return {
             set: { c: { sub: bytes(withOverhead) + ' RAM', badge: nodes + (nodes > 1 ? ' nodes' : ' node'), badgeCls: 'info' } },
             m: { dbq: '—', db: '—' },
-            out: table([['All items', bytes(total)], ['Hot set (80/20)', bytes(hot)], ['+30% overhead', bytes(withOverhead)], ['50 GB cache nodes', nodes]]),
+            out: table([[tx('All items', 'Toàn bộ dữ liệu'), bytes(total)], [tx('Hot set (80/20)', 'Tập nóng (80/20)'), bytes(hot)], [tx('+30% overhead', '+30% phần phụ'), bytes(withOverhead)], [tx('50 GB cache nodes', 'Số node cache 50 GB'), nodes]]),
           };
         },
       },

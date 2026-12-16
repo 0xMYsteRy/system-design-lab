@@ -1,4 +1,5 @@
 import { ms, num, pct, table, grade, hash32 } from '../util.js';
+import { tx } from '../i18n.js';
 
 /* ---------- SQL vs NoSQL ---------- */
 const DBT = {
@@ -10,6 +11,10 @@ const DBT = {
   search: ['Search engine', 'Elasticsearch, OpenSearch', 'Full-text search and ranking via inverted indexes.'],
   ts: ['Time-series', 'TimescaleDB, InfluxDB', 'Metrics and events by time, with fast rollups.'],
   vec: ['Vector', 'pgvector, Pinecone', 'Find similar items by embedding (AI search).'],
+};
+const DBT_VI = {
+  sql: 'Bảng, join, transaction. Lựa chọn mặc định an toàn.', kv: 'Get/put theo key. Cực nhanh và dễ mở rộng.', doc: 'Document JSON với các trường linh hoạt.', wide: 'Khối lượng ghi khổng lồ, chia vùng theo key.',
+  graph: 'Quan hệ là trên hết: bạn của bạn, đường dây gian lận.', search: 'Tìm kiếm toàn văn và xếp hạng nhờ inverted index.', ts: 'Metric và sự kiện theo thời gian, tổng hợp nhanh.', vec: 'Tìm mục tương tự bằng embedding (tìm kiếm AI).',
 };
 const WORK = [
   ['orders', 'Orders & payments that must be correct', 'sql'],
@@ -63,7 +68,7 @@ PostgreSQL or MySQL is the right default for most products. They scale much furt
             state, set: { w: { label: wk[1].length > 30 ? wk[1].slice(0, 30) + '…' : wk[1] } },
             flows: [['w', k, 'write']],
             m: { pick: [DBT[k][0], 'good'], ex: DBT[k][1] },
-            out: DBT[k][2],
+            out: tx(DBT[k][2], DBT_VI[k]),
           };
         },
       },
@@ -121,7 +126,7 @@ Each level narrows the search by hundreds of times, so even a billion rows needs
             state: v.idx ? { root: 'ok', b2: 'ok', l4: 'ok' } : { tbl: n > 1e6 ? 'hot' : undefined },
             set: { tbl: { sub: num(n) + ' rows' } },
             m: { rows: num(n), read: v.idx ? [depth + ' pages', 'good'] : [num(n), grade(n, 1e5, 1e7)], time: [ms(t), grade(t, 50, 500)] },
-            out: v.idx ? `Tree depth ≈ log₃₀₀(${num(n)}) = <b>${depth}</b>. Grows by one level for every 300× more rows.` : 'Time grows in a straight line with table size.',
+            out: v.idx ? tx(`Tree depth ≈ log₃₀₀(${num(n)}) = <b>${depth}</b>. Grows by one level for every 300× more rows.`, `Độ sâu cây ≈ log₃₀₀(${num(n)}) = <b>${depth}</b>. Thêm một tầng mỗi khi số dòng gấp 300 lần.`) : tx('Time grows in a straight line with table size.', 'Thời gian tăng theo đường thẳng với kích thước bảng.'),
           };
         },
       },
@@ -184,6 +189,7 @@ const ISO = {
   rr: ['Repeatable read / snapshot', ['phantom (some DBs)', 'write skew']],
   ser: ['Serializable', []],
 };
+const ANOM_VI = { 'dirty read': 'dirty read', 'non-repeatable read': 'non-repeatable read', phantom: 'phantom', 'lost update': 'lost update', 'phantom (some DBs)': 'phantom (một số DB)', 'write skew': 'write skew' };
 const acid = {
   id: 'acid-transactions',
   title: 'ACID Transactions & Isolation',
@@ -240,7 +246,7 @@ const acid = {
             set: { seat: { label: safe ? 'Seat 14C: Buyer 1 ✓' : 'Seat 14C: sold twice!' } },
             flows: safe ? [['t1', 'seat', 'write'], ['t2', 'seat', 'fail', { rate: 0.6 }]] : [['t1', 'seat', 'write', { rate: 0.6 }], ['t2', 'seat', 'write', { rate: 0.6 }]],
             m: { res: safe ? ['Second buyer rejected / retries', 'good'] : ['Double booking', 'bad'] },
-            out: `<b>${ISO[v.lvl][0]}</b> still allows: ${allowed.length ? allowed.join(', ') : 'nothing — behaves as if transactions ran one at a time'}.`,
+            out: tx(`<b>${ISO[v.lvl][0]}</b> still allows: ${allowed.length ? allowed.join(', ') : 'nothing — behaves as if transactions ran one at a time'}.`, `<b>${ISO[v.lvl][0]}</b> vẫn cho phép: ${allowed.length ? allowed.map((a) => ANOM_VI[a] || a).join(', ') : 'không gì cả — như thể các transaction chạy lần lượt từng cái'}.`),
           };
         },
       },
@@ -296,7 +302,7 @@ This is the default setup for Postgres, MySQL and MongoDB.`,
             set: { f2: { sub: stale ? 'name = “Tom” (old)' : 'name = “Tommy”', badge: lag ? ms(lag) + ' behind' : null, badgeCls: lag > 1000 ? 'bad' : 'warn' }, L: { sub: 'name = “Tommy”' } },
             state: { f2: stale ? 'bad' : undefined },
             m: { lag: [ms(lag), grade(lag, 200, 1000)], see: stale ? ['No: sees old name', 'bad'] : ['Yes', 'good'], model: v.sync ? 'Semi-sync' : 'Async' },
-            out: v.sync ? 'Synchronous replication: no lag on follower 1, but every write waits for it, and a slow follower slows all writes.' : '',
+            out: v.sync ? tx('Synchronous replication: no lag on follower 1, but every write waits for it, and a slow follower slows all writes.', 'Replication đồng bộ: follower 1 không trễ, nhưng mọi lượt ghi phải chờ nó, và một follower chậm làm chậm mọi lượt ghi.') : '',
           };
         },
       },
@@ -327,7 +333,7 @@ The hard part: two leaders can change the same row at once. You need **conflict 
             state: { n3: v.down ? 'down' : undefined },
             flows: [['app', 'n1', 'write'], ['app', 'n2', 'write'], ['app', 'n3', v.down ? 'fail' : 'write'], ['n1', 'app', 'read', { rate: 0.7 }], ['n2', 'app', 'read', { rate: 0.7 }]],
             m: { model: 'Leaderless (Dynamo-style)', see: strong ? ['Yes: R + W > N', 'good'] : ['Maybe stale: R + W ≤ N', 'warn'], lag: canW && canR ? ['Available', 'good'] : ['Some ops fail', 'bad'] },
-            out: table([['Writes succeed?', canW ? 'yes' : 'no (need ' + v.w + ' acks)'], ['Reads succeed?', canR ? 'yes' : 'no'], ['Read sees latest write?', strong ? 'yes, overlap guaranteed' : 'not guaranteed']]),
+            out: table([[tx('Writes succeed?', 'Ghi thành công?'), canW ? tx('yes', 'có') : tx('no (need ' + v.w + ' acks)', 'không (cần ' + v.w + ' xác nhận)')], [tx('Reads succeed?', 'Đọc thành công?'), canR ? tx('yes', 'có') : tx('no', 'không')], [tx('Read sees latest write?', 'Đọc thấy lượt ghi mới nhất?'), strong ? tx('yes, overlap guaranteed', 'có, đảm bảo giao nhau') : tx('not guaranteed', 'không đảm bảo')]]),
           };
         },
       },
@@ -345,6 +351,10 @@ const SHK = {
   country: ['country', [0.62, 0.2, 0.1, 0.08], 'Big countries overload their shard. Good for data residency.'],
   celeb: ['hash(user_id) + celebrity', [0.22, 0.58, 0.1, 0.1], 'One celebrity’s followers and likes pile onto one shard.'],
   dir: ['directory (lookup table)', [0.25, 0.25, 0.25, 0.25], 'Flexible: move tenants between shards. The directory must be fast and highly available.'],
+};
+const SHK_VI = {
+  hash: 'Rải đều. Truy vấn theo dải trên nhiều người dùng phải chạm mọi shard.', range: 'Mọi lượt ghi mới dồn vào shard mới nhất: một điểm nóng ghi.', country: 'Nước lớn làm quá tải shard của mình. Tốt cho quy định lưu trữ dữ liệu.',
+  celeb: 'Người theo dõi và lượt thích của một người nổi tiếng dồn lên một shard.', dir: 'Linh hoạt: dời tenant giữa các shard. Directory phải nhanh và khả dụng cao.',
 };
 const sharding = {
   id: 'sharding',
@@ -382,7 +392,7 @@ const sharding = {
             set, state,
             flows: [['app', 'rt', 'write', { rate: 3 }], ...load.map((l, i) => ['rt', 's' + i, 'write', { rate: 3 * l }])],
             m: { key: name, max: [pct(max), grade(max, 0.35, 0.5)], verdict: max < 0.35 ? ['Balanced', 'good'] : ['Hotspot', 'bad'] },
-            out: note,
+            out: tx(note, SHK_VI[v.k]),
           };
         },
       },
@@ -436,13 +446,13 @@ Networks do fail, so partitions will happen. The real question is what you do **
             edges: [['n1', 'n2', { cut: true }]], flows: [['u1', 'n1', 'req'], ['n1', 'u1', 'res'], ['u2', 'n2', 'fail']],
             state: { n2: 'down' }, set: { n1: { sub: 'stock = 0 (sold)' }, n2: { sub: 'refusing: no quorum' } },
             m: { mode: 'CP', c: ['Yes', 'good'], a: ['No (US side errors)', 'bad'] },
-            out: 'Right for: bank balances, inventory, bookings, leader election. Examples: etcd, ZooKeeper, Spanner, HBase.',
+            out: tx('Right for: bank balances, inventory, bookings, leader election. Examples: etcd, ZooKeeper, Spanner, HBase.', 'Hợp cho: số dư ngân hàng, tồn kho, đặt chỗ, bầu leader. Ví dụ: etcd, ZooKeeper, Spanner, HBase.'),
           };
           return {
             edges: [['n1', 'n2', { cut: true }]], flows: [['u1', 'n1', 'req'], ['n1', 'u1', 'res'], ['u2', 'n2', 'req'], ['n2', 'u2', 'res']],
             state: { n1: 'hot', n2: 'hot' }, set: { n1: { sub: 'sold to Asia user' }, n2: { sub: 'sold to US user' } },
             m: { mode: 'AP', c: ['No: last item sold twice', 'bad'], a: ['Yes', 'good'] },
-            out: 'Right for: likes, feeds, shopping carts, DNS. Reconcile after the partition heals. Examples: Cassandra, DynamoDB (default), CouchDB.',
+            out: tx('Right for: likes, feeds, shopping carts, DNS. Reconcile after the partition heals. Examples: Cassandra, DynamoDB (default), CouchDB.', 'Hợp cho: lượt thích, feed, giỏ hàng, DNS. Hòa giải sau khi mạng nối lại. Ví dụ: Cassandra, DynamoDB (mặc định), CouchDB.'),
           };
         },
       },
@@ -504,7 +514,12 @@ Sequential IDs also leak business data ("order #1043" tells competitors your vol
             show: v.s === 'ticket' ? ['s1', 's2', 'gen', 'out'] : ['s1', 's2', 'gen', 'out'],
             set2: null,
             m: { scheme: M[0], size: M[1], sort: M[2], coord: M[3] },
-            out: M[4],
+            out: tx(M[4], {
+              uuid4: 'Insert ngẫu nhiên rải khắp index B-tree, làm chậm việc ghi trên bảng lớn.',
+              uuid7: 'Timestamp trước, ngẫu nhiên sau: duy nhất mà không cần phối hợp và thân thiện với index.',
+              snow: M[4].replace('bits time', 'bit thời gian').replace('bits worker', 'bit worker').replace('bits sequence', 'bit số thứ tự').replace('4,096 IDs per ms per worker.', '4.096 ID mỗi ms mỗi worker.'),
+              ticket: 'Đơn giản và gọn, nhưng là nút thắt và single point of failure (chạy hai cái chia số chẵn/lẻ).',
+            }[v.s]),
           };
         },
       },

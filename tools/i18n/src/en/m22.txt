@@ -1,0 +1,265 @@
+@@ design-url-shortener
+::metrics qps=Redirects / s | store=Storage (5 yrs) | p99=Redirect p99
+## 1
+::title Requirements
+::text
+Clarify scope. The core is two operations: create a short link, and redirect. Everything else (custom aliases, analytics, expiry) is a nice-to-have we mention and park.
+
+The system is extremely **read-heavy**: a link is created once and clicked many times.
+::note1.title Functional
+::note1.text
+- shorten(longUrl) → sho.rt/aZ3k9
+- visit short link → redirect
+- optional custom alias, expiry
+- click counts
+::note2.title Non-functional
+::note2.text
+- 100M new links / month
+- reads ≫ writes (100:1)
+- redirect p99 < 50 ms
+- links never break; keys not guessable
+## 2
+::title Estimates
+::text
+40 writes per second is tiny. 4,000 reads per second is modest but latency-sensitive. 3 TB over five years fits on one database server, but we'll plan to shard by key.
+
+Conclusion: the design centres on **fast reads** and **unique key generation**.
+::note1.title Napkin math
+::note1.text
+writes: 100M / 2.5M s ≈ 40 /s
+reads: ×100 ≈ 4,000 /s (peak ~12K)
+row ≈ 500 B → 100M × 12 × 5 yrs × 500 B
+      ≈ 3 TB over 5 years
+hot 20% of daily reads → a few GB of cache
+## 3
+::title Lab: how long should keys be?
+::text
+Base62 with 7 characters gives 3.5 trillion keys: centuries at 100M per month. 6 characters (56 billion) lasts about 46 years.
+
+How to make keys unique without a bottleneck: give each app server a **range** of counter values from a coordinator (e.g. 1,000,000 at a time), encode in base62, and optionally shuffle bits so keys aren't sequential.
+::lab.title Key space (base62: a–z A–Z 0–9)
+::lab.len Key length
+::lab.rate New links per month
+## 4
+::title High-level design
+::text
+**Create**: API takes the long URL, gets the next key from its range, writes key → URL to the database. **Redirect**: look up the key in Redis; on a miss read the database and fill the cache; respond with an HTTP redirect.
+
+With a 90%+ cache hit rate, the database barely notices the read traffic.
+## 5
+::title Redirects & analytics
+::text
+**301 (permanent)** lets browsers cache the redirect: less load, but you stop seeing clicks. **302 (temporary)** sends every click through you, so you can count them. Pick by whether analytics matter.
+
+Record clicks **asynchronously**: push an event to a queue and let analytics consumers aggregate, so redirects stay fast.
+::key Read-heavy + latency-sensitive = cache-first design. Keep writes on the side path (queues) so the hot path stays tiny.
+::note1.text
+301 permanent: browsers cache it,
+    fewer hits, no analytics
+302 temporary: every click reaches us
+@@ design-news-feed
+::metrics load=Feed load time | writes=Feed writes per post | reads=Lookups per feed open
+## 1
+::title Requirements & numbers
+::text
+Feed reads: 300M × 10 / 86,400 ≈ **35,000 per second**. Posts: 300M × 2 / 86,400 ≈ **7,000 per second**. Reads dominate, and they must be fast.
+
+The freedom we have: **eventual consistency**. Nobody is harmed if a post appears five seconds late.
+::note1.title Brief
+::note1.text
+- home feed: recent posts from people I follow
+- 300M DAU, each opens feed ~10×/day
+- 2 posts per user per day
+- average 200 follows; some accounts 50M followers
+- a new post may take a few seconds to appear
+## 2
+::title Fan-out on read (pull)
+::text
+When a user opens the feed, look up who they follow, fetch recent posts from each, merge and sort. Writing a post is trivial.
+
+But every feed open does ~200 lookups and a merge, 35,000 times a second. Slow and expensive at exactly the moment users are waiting.
+## 3
+::title Fan-out on write (push)
+::text
+When someone posts, workers push the post ID into each follower's precomputed feed list in a cache. Opening the feed is then a single fast read.
+
+Work moves from read time (when users wait) to write time (in the background). But what if the author has 50 million followers?
+## 4
+::title Lab: the celebrity problem
+::text
+With push, a celebrity with 50M followers turns one post into 50 million cache writes. Slide followers up and watch. Pull handles celebrities fine but makes every read slow.
+
+The **hybrid** most large social networks use: push for normal users, pull for the few accounts with huge followings, merged at read time.
+::key Do the work when it is cheapest: at write time for most posts, at read time for the rare huge fan-outs.
+::lab.title Strategy
+::lab.s Approach
+::lab.s.pull Pull (fan-out on read)
+::lab.s.push Push (fan-out on write)
+::lab.s.hybrid Hybrid: push normal users, pull celebrities
+::lab.f Author’s followers
+## 5
+::title Storage & pagination
+::text
+Feed lists store only **post IDs** (a few hundred per user, capped), not full posts. The feed service hydrates IDs into posts from a post cache. Inactive users' feeds aren't precomputed at all; rebuild them on their next visit.
+
+Page with a **cursor** ("posts older than ID X"), never page numbers, because new posts constantly shift positions.
+@@ design-chat
+::metrics conns=Open connections | gw=Gateway servers | lat=Delivery latency
+## 1
+::title Requirements
+::text Chat needs the server to **push** messages the moment they're sent, so clients hold a persistent **WebSocket** connection. At 20M online users, that's 20M open connections to manage.
+::note1.title Brief
+::note1.text
+- 1:1 and group chats (≤ 500 members)
+- 50M daily users, 20M online at peak
+- messages delivered in order, never lost
+- offline users get them later + a push
+- online / last-seen presence
+## 2
+::title Lab: size the gateway tier
+::text
+Gateways are servers dedicated to holding WebSocket connections. Each connection is mostly idle, so a well-tuned machine can hold a few hundred thousand.
+
+The hard part isn't one connection. It's that Alice and Bob are probably connected to **different** gateways.
+::lab.title Connections
+::lab.on Users online at peak
+::lab.per Connections per gateway
+## 3
+::title Delivering across gateways
+::text
+When Bob connects, gateway 2 records "Bob → gateway 2" in a **session registry** (Redis). Alice's message goes to the chat service, which **persists it first**, looks up Bob's gateway, and publishes to that gateway's topic. Gateway 2 pushes it down Bob's socket.
+
+Persisting before delivering means a crash never loses an acknowledged message.
+## 4
+::title Storage, ordering, offline
+::text
+Store messages in a wide-column database (Cassandra, ScyllaDB) partitioned by **conversation_id** and sorted by a time-ordered **message_id**: a chat's history is one fast range read, and ordering comes from the IDs.
+
+If Bob is offline, send a push notification. When he reconnects, the client asks "messages after ID X" for each conversation, so nothing is missed. **Presence** comes from heartbeats on the socket, with a short TTL in the registry.
+::key Persist, then deliver. Route by a user→gateway registry. Recover by syncing from the last seen message ID.
+::note1.text
+PK (conversation_id),
+sort by message_id (Snowflake)
+@@ design-video-streaming
+::metrics q=Quality playing | buf=Rebuffering | egress=Egress (global)
+## 1
+::title Requirements & numbers
+::text
+Watching dwarfs everything else: on the order of **hundreds of terabits per second** of video leaving the system. Uploads are big but comparatively rare.
+
+So the design is two parts: a **processing pipeline** for uploads, and a **delivery network** for viewing.
+::note1.title Brief
+::note1.text
+- upload videos; watch on any device/network
+- 500 hours uploaded per minute
+- 1B hours watched per day
+- start playback < 2 s, minimal buffering
+::note2.title Egress
+::note2.text
+1B h/day × ~2.5 GB/h ≈ 2.5 EB/day
+≈ 230 Tbps average
+## 2
+::title Upload & transcode
+::text
+Creators upload directly to object storage (presigned, resumable). An event queues a **transcoding** job. Workers split the video into short **segments** (2–6 s) and encode each segment at several resolutions and bitrates: the **bitrate ladder**.
+
+Because segments are independent, one long video is transcoded in parallel across many workers.
+## 3
+::title Lab: adaptive bitrate
+::text
+The player downloads a manifest listing every quality, then fetches segments one by one. With **adaptive bitrate**, it measures its own download speed and picks the best quality that fits for each next segment.
+
+Drag bandwidth down to 1 Mbps with ABR on, then off. Quality drops gracefully instead of the video freezing.
+::key Many small segments × many qualities × a CDN = smooth playback on any network.
+::lab.title Viewer’s network
+::lab.bw Available bandwidth
+::lab.abr Adaptive bitrate (HLS/DASH)
+## 4
+::title The CDN is the system
+::text
+Almost all bytes should come from **CDN edges**, many placed inside ISPs' own networks (as Netflix and YouTube do). Popular videos are pre-pushed to edges; the long tail is fetched on demand from regional caches.
+
+The rest (metadata, recommendations, comments, view counts) is a normal web application. View counts are aggregated asynchronously, never updated with a row lock per view.
+@@ design-ticket-booking
+::metrics double=Seats sold twice | tput=Bookings / s | db=Database
+## 1
+::title The flash sale
+::text
+At 10:00, two million people try to buy 50,000 seats. Traffic is 1,000× normal for a few minutes, everyone wants the same front rows, and correctness is non-negotiable: **no seat sold twice**.
+
+This is a **contention** problem more than a scale problem.
+## 2
+::title Lab: locking under contention
+::text
+Fifty buyers click seat 14C at the same moment. Compare strategies: no locking double-sells; pessimistic locks are correct but queue; optimistic concurrency is correct but most attempts retry.
+
+An **atomic hold** in Redis (set-if-not-exists with a 10-minute expiry) decides instantly, and unpaid holds release themselves.
+::key Move the contended decision to the fastest atomic operation you have, and give every reservation an expiry.
+::lab.title Concurrency control
+::lab.s Strategy
+::lab.s.none Read then write (no locking)
+::lab.s.pess Pessimistic: SELECT … FOR UPDATE
+::lab.s.opt Optimistic: version check, retry
+::lab.s.hold Atomic hold in Redis (SET NX, TTL)
+::lab.n Buyers clicking the same seat
+## 3
+::title Waiting room & payment
+::text
+A **virtual waiting room** at the edge admits users at a rate the system can handle, with a fair queue position, instead of letting two million requests hit the backend at once. Static pages (seat map image, event info) come from the CDN.
+
+Payment uses an **idempotency key** per hold, so a retried "Pay" never charges twice. When payment confirms, write the sale to the database; if the hold expires first, release the seat.
+@@ design-ride-hailing
+::metrics upd=Location writes / s | scan=Drivers scanned per request | match=Match time
+## 1
+::title Requirements
+::text
+Two hard parts: an enormous stream of **location updates** that are only useful for a few seconds, and fast **"who is near this point?"** queries.
+
+Normal databases are good at neither out of the box.
+::note1.title Brief
+::note1.text
+- riders see nearby cars, request a ride
+- match with a nearby driver in seconds
+- 1M active drivers sending GPS every 4 s
+- live tracking during the trip
+- surge pricing by area
+## 2
+::title Lab: geospatial cells
+::text
+A million drivers updating every 4 seconds is **250,000 writes per second**, each overwriting the last. Keep the latest location in memory (Redis geo, or a sharded in-memory service), not in a disk-based database row.
+
+To find nearby drivers, divide the map into **cells** (geohash, S2 or H3). Pick each index and compare drivers scanned per request.
+::key Ephemeral, high-rate data lives in memory. Spatial queries need a spatial index: cells, not a full scan.
+::lab.title Geo index
+::lab.drivers Active drivers
+::lab.every GPS update interval
+::lab.cell Index
+::lab.cell.none No index: scan all drivers
+::lab.cell.g4 Geohash precision 4 (~39 km cells)
+::lab.cell.g5 Geohash precision 5 (~5 km cells)
+::lab.cell.g6 Geohash precision 6 (~1.2 km cells)
+## 3
+::title Matching & trips
+::text
+Matching takes nearby available drivers, ranks them by **ETA** (road network, not straight-line distance), and offers the ride to one at a time with a short timeout. A driver must be locked to one offer at a time to avoid double-dispatch.
+
+The trip itself is a **state machine** (requested → accepted → arriving → in progress → completed) stored durably. Location streams also feed ETAs, fraud checks and **surge pricing**, computed per cell from demand vs supply.
+@@ quiz
+::q For a URL shortener, why use 302 instead of 301?
+::o 302 is faster || 302 sends every click through you, so you can count clicks || 301 is deprecated || 302 caches better
+::e 301 lets browsers cache the redirect permanently, hiding later clicks from you.
+::q Why do large social networks use a hybrid feed?
+::o Pull is impossible || Push breaks for accounts with millions of followers; pull is slow for everyone else || To save storage only || For security
+::e Push normal users at write time, pull celebrities at read time.
+::q In a chat system, how does a message reach a user on a different gateway?
+::o Broadcast to all gateways || Look up the user’s gateway in a session registry and publish to that gateway || The client polls every second || Through the CDN
+::e A registry maps user → gateway; pub/sub delivers to the right one.
+::q What makes playback smooth on a slow phone network?
+::o One huge MP4 file || Adaptive bitrate streaming of small segments at several qualities || A bigger database || WebSockets
+::e The player switches quality per segment based on measured bandwidth.
+::q Best way to stop two fans buying the same seat in a flash sale?
+::o Hope it is rare || An atomic hold with expiry (e.g. Redis SET NX EX) || More app servers || Eventual consistency
+::e One atomic operation picks the winner instantly; expiry releases unpaid holds.
+::q Where should 250K driver location updates per second go?
+::o A row update per driver in Postgres || An in-memory geo index sharded by cell || The CDN || Email
+::e Ephemeral, high-rate data belongs in memory with a spatial index.

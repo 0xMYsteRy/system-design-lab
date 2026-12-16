@@ -1,4 +1,5 @@
 import { num, pct, table, grade } from '../util.js';
+import { tx } from '../i18n.js';
 
 const batch = {
   id: 'batch-vs-stream',
@@ -43,7 +44,7 @@ Fresh results, but the job runs forever, must handle late and out-of-order event
             state: stream ? { lake: 'dim', m1: 'dim', m2: 'dim', red: 'dim', st: 'focus' } : { st: 'dim', red: 'focus' },
             flows: stream ? [['src', 'st', 'async', { rate: 2.5 }], ['st', 'wh', 'write', { rate: 1.5 }]] : [['src', 'lake', 'write', { rate: 2 }], ['lake', 'm1', 'read', { rate: 0.6 }], ['lake', 'm2', 'read', { rate: 0.6 }], ['m1', 'red', 'data'], ['m2', 'red', 'data'], ['red', 'wh', 'write', { rate: 0.4 }]],
             m: { mode: stream ? 'Stream' : 'Batch', fresh: stream ? ['Seconds', 'good'] : ['Hours', 'warn'], cost: stream ? ['Higher', 'warn'] : ['Lower', 'good'] },
-            out: { report: 'Nobody needs it before tomorrow. Batch is cheaper and easy to re-run.', fraud: 'Must decide in ~100 ms, before the payment completes: stream.', train: 'Big compute over all history once a day: batch.', live: 'Must reflect the last few minutes: stream with windows.' }[v.u],
+            out: tx({ report: 'Nobody needs it before tomorrow. Batch is cheaper and easy to re-run.', fraud: 'Must decide in ~100 ms, before the payment completes: stream.', train: 'Big compute over all history once a day: batch.', live: 'Must reflect the last few minutes: stream with windows.' }[v.u], { report: 'Chẳng ai cần nó trước ngày mai. Batch rẻ hơn và dễ chạy lại.', fraud: 'Phải quyết định trong ~100 ms, trước khi thanh toán hoàn tất: stream.', train: 'Tính toán lớn trên toàn bộ lịch sử mỗi ngày một lần: batch.', live: 'Phải phản ánh vài phút gần nhất: stream có cửa sổ.' }[v.u]),
           };
         },
       },
@@ -92,7 +93,7 @@ To count "clicks between 12:00 and 12:01" correctly, you must group by event tim
             set: { j: { sub: v.w + ' · watermark ' + v.wm + ' s' } },
             flows: [['ph', 'k', 'async', { rate: 2 }], ['k', 'j', 'async', { rate: 2 }], ['j', 'out', 'write', { rate: 0.4 }], ['k', 'j', 'fail', { rate: dropped / 8 }]],
             m: { win: { tumbling: '1 min tumbling', sliding: '1 min every 10 s', session: '30 s inactivity gap' }[v.w], wait: v.wm + ' s', dropped: [dropped.toFixed(1) + '%', grade(dropped, 2, 8)], delay: [(60 + v.wm) + ' s', grade(v.wm, 30, 90)] },
-            out: 'A <b>watermark</b> says “I believe all events up to time T have arrived”. Waiting longer catches more stragglers but delays every result. Very late events can update a result later or go to a side output.',
+            out: tx('A <b>watermark</b> says “I believe all events up to time T have arrived”. Waiting longer catches more stragglers but delays every result. Very late events can update a result later or go to a side output.', '<b>Watermark</b> nói “tôi tin mọi sự kiện tới thời điểm T đã đến”. Chờ lâu hơn bắt được nhiều sự kiện muộn hơn nhưng làm trễ mọi kết quả. Sự kiện cực muộn có thể cập nhật kết quả sau hoặc đi ra một luồng phụ.'),
           };
         },
       },
