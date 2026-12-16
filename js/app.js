@@ -63,9 +63,10 @@ function route() {
   current = null;
   const h = location.hash.replace(/^#\/?/, '');
   const [page, a, b] = h.split('/');
-  document.querySelectorAll('.nav a').forEach((x) => x.classList.toggle('on', x.dataset.page === (page || 'home')));
+  document.querySelectorAll('.nav a').forEach((x) => x.classList.toggle('on', x.dataset.page === (!page || page === 'm' ? 'home' : page)));
   window.scrollTo(0, 0);
   if (page === 'l' && a) current = lessonView(a, parseInt(b || '1', 10) - 1);
+  else if (page === 'm' && a) moduleView(a);
   else if (page === 'quiz' && a) current = quizView(a);
   else if (page === 'quizzes') quizzesView();
   else if (page === 'cheatsheet') cheatView();
@@ -73,73 +74,94 @@ function route() {
 }
 addEventListener('hashchange', route);
 
-/* ---------- home ---------- */
+/* ---------- home: a short hero + a compact index ---------- */
 function nextLesson() { return ALL_LESSONS.find((l) => !isDone(l.id)) || ALL_LESSONS[0]; }
+const modDone = (m) => m.lessons.filter((l) => isDone(l.id)).length;
 function homeView() {
   document.title = 'System Design Lab — learn by watching systems run';
   const nl = nextLesson();
   const done = ALL_LESSONS.filter((l) => isDone(l.id)).length;
-  const labs = ALL_LESSONS.filter((l) => l.steps.some((s) => s.lab)).length;
   view.innerHTML = `
   <section class="hero">
     <div class="hero-text">
       <div class="eyebrow">Interactive course · ${MODULES.length} modules · ${ALL_LESSONS.length} lessons</div>
       <h1>Learn system design by <span class="hl">watching systems run</span>.</h1>
-      <p class="lead">Every idea is a living diagram. Step through it, watch requests flow, break things on purpose, and drag the sliders to see what changes. From your first server to multi-region, staff-level designs.</p>
+      <p class="lead">Every lesson is a living diagram you can step through and break on purpose.</p>
       <div class="cta">
         <a class="btn primary" href="#/l/${nl.id}">${done ? 'Continue' : 'Start learning'}: ${esc(nl.title)} →</a>
-        <a class="btn" href="#/cheatsheet">Cheatsheet</a>
-      </div>
-      <div class="stats">
-        <div><b>${ALL_LESSONS.length}</b><span>lessons</span></div>
-        <div><b>${labs}</b><span>hands-on labs</span></div>
-        <div><b>${MODULES.reduce((a, m) => a + (m.quiz?.length || 0), 0)}</b><span>quiz questions</span></div>
-        <div><b>${done}</b><span>completed</span></div>
+        <a class="btn" href="#/l/rate-limiting/2">Try the rate-limit lab</a>
       </div>
     </div>
-    <div class="hero-art"><svg id="heroStage" class="stage"></svg></div>
+    <figure class="hero-art">
+      <div class="hero-live"><span class="live-dot"></span>Live · 429 Too Many Requests</div>
+      <svg id="heroStage" class="stage"></svg>
+      <figcaption>A runaway script floods the API. The token bucket is empty, so its extra requests bounce back as <b>429</b> while normal users get through.</figcaption>
+    </figure>
   </section>
-  <section class="how">
-    <div><span class="num">1</span><h3>Step through</h3><p>Each lesson is a short sequence of steps on one diagram. Use ← → or the buttons.</p></div>
-    <div><span class="num">2</span><h3>Watch it move</h3><p>Dots are requests, responses, writes and failures moving through the system in real time.</p></div>
-    <div><span class="num">3</span><h3>Play in the lab</h3><p>Steps marked <span class="tag labtag">LAB</span> have controls. Change the numbers and the diagram reacts.</p></div>
+  <section class="index">
+    <div class="index-head"><h2>Course index</h2><span>${done}/${ALL_LESSONS.length} lessons done</span></div>
+    ${LEVELS.map((lv) => `
+      <div class="ix-level lv-${lv.id}">
+        <div class="ix-lv"><span class="lvl-pill">${esc(lv.name)}</span><b>${esc(lv.title)}</b></div>
+        <ol class="ix-mods">
+          ${MODULES.filter((m) => m.level === lv.id).map((m) => {
+            const d = modDone(m), n = m.lessons.length;
+            return `<li><a class="ix-mod${d === n ? ' all' : ''}" href="#/m/${m.id}"><span class="mod-num">${esc(m.code)}</span><span class="ix-t">${esc(m.title)}</span><span class="ix-p">${d ? `${d}/${n}` : `${n} lessons`}</span><span class="ix-go">→</span></a></li>`;
+          }).join('')}
+        </ol>
+      </div>`).join('')}
   </section>
-  ${LEVELS.map((lv) => `
-    <section class="level lv-${lv.id}" id="level-${lv.id}">
-      <div class="level-head"><span class="lvl-pill">${esc(lv.name)}</span><h2>${esc(lv.title)}</h2><p>${esc(lv.blurb)}</p></div>
-      <div class="modgrid">
-        ${MODULES.filter((m) => m.level === lv.id).map(moduleCard).join('')}
-      </div>
-    </section>`).join('')}
   <footer class="foot">Built as an open learning resource. Progress is saved in this browser only.</footer>`;
-  // tiny hero animation
+  // hero: the 429 rate-limit case, always running
   const st = new Stage($('#heroStage'));
   st.render({
     nodes: {
-      u: { t: 'users', x: 12, y: 50, label: 'Users', sub: '1M / day' },
-      lb: { t: 'lb', x: 36, y: 50, label: 'Load balancer' },
-      a: { t: 'server', x: 62, y: 22, label: 'App 1' },
-      b: { t: 'server', x: 62, y: 50, label: 'App 2' },
-      c: { t: 'server', x: 62, y: 78, label: 'App 3', st: 'down' },
-      ca: { t: 'cache', x: 88, y: 30, label: 'Cache', sub: 'hit 92%' },
-      db: { t: 'db', x: 88, y: 70, label: 'Database' },
+      good: { t: 'user', x: 10, y: 22, label: 'Normal users', sub: '50 req/s' },
+      bot: { t: 'user', x: 10, y: 76, label: 'Runaway script', sub: '200 req/s', badge: '429', badgeCls: 'bad' },
+      rl: { t: 'shield', x: 42, y: 50, label: 'Rate limiter', sub: '+10/s, burst 20' },
+      b: { t: 'chip', x: 42, y: 84, label: 'tokens: 0/20', w: 150 },
+      api: { t: 'server', x: 78, y: 50, label: 'API', sub: 'healthy' },
     },
-    show: ['u', 'lb', 'a', 'b', 'c', 'ca', 'db'], set: {}, state: {}, notes: [],
-    flows: [['u', 'lb', 'req', { rate: 2.2 }], ['lb', 'a', 'req'], ['lb', 'b', 'req'], ['lb', 'c', 'fail', { rate: 0.4 }], ['a', 'ca', 'hit'], ['b', 'ca', 'hit'], ['b', 'db', 'miss', { rate: 0.4 }], ['lb', 'u', 'res', { rate: 2 }]],
+    show: ['good', 'bot', 'rl', 'b', 'api'], set: {}, state: { b: 'bad' }, notes: [],
+    flows: [['good', 'rl', 'req', { rate: 0.9 }], ['rl', 'api', 'req', { rate: 1.1 }], ['bot', 'rl', 'req', { rate: 4 }], ['rl', 'bot', 'fail', { rate: 3.2, failAt: 0.3 }]],
   });
   current = { destroy: () => st.destroy() };
 }
-function moduleCard(m) {
-  const d = m.lessons.filter((l) => isDone(l.id)).length;
-  return `<article class="mod">
-    <div class="mod-top"><span class="mod-num">${esc(m.code)}</span><span class="mod-prog">${d}/${m.lessons.length}</span></div>
-    <h3>${esc(m.title)}</h3>
-    <p>${esc(m.blurb)}</p>
-    <ol class="lessons">
-      ${m.lessons.map((l) => `<li class="${isDone(l.id) ? 'done' : ''}"><a href="#/l/${l.id}"><span class="chk">${isDone(l.id) ? '✓' : ''}</span><span class="lt">${esc(l.title)}</span><span class="lm">${l.mins}m${l.steps.some((s) => s.lab) ? ' · lab' : ''}</span></a></li>`).join('')}
+
+/* ---------- module detail ---------- */
+function moduleView(mid) {
+  const M = findModule(mid);
+  if (!M) { homeView(); return; }
+  const lv = LEVELS.find((x) => x.id === M.level);
+  const d = modDone(M), n = M.lessons.length;
+  const next = M.lessons.find((l) => !isDone(l.id)) || M.lessons[0];
+  const i = MODULES.indexOf(M), prev = MODULES[i - 1], nxt = MODULES[i + 1];
+  document.title = `${M.title} — System Design Lab`;
+  view.innerHTML = `
+  <section class="page mpage lv-${M.level}">
+    <div class="crumb"><a href="#/">Course index</a> <span>/ ${esc(lv.name)} · ${esc(lv.title)}</span></div>
+    <div class="mhead">
+      <span class="mod-num">${esc(M.code)}</span>
+      <h1>${esc(M.title)}</h1>
+    </div>
+    <p class="lead">${esc(M.blurb)}</p>
+    <div class="mbar"><span style="width:${(100 * d / n).toFixed(0)}%"></span></div>
+    <div class="cta">
+      <a class="btn primary" href="#/l/${next.id}">${d ? (d === n ? 'Review' : 'Continue') : 'Start'}: ${esc(next.title)} →</a>
+      ${M.quiz?.length ? `<a class="btn" href="#/quiz/${M.id}">Quiz · ${M.quiz.length} questions${quizBest[M.id] != null ? ` · best ${quizBest[M.id]}/${M.quiz.length}` : ''}</a>` : ''}
+    </div>
+    <ol class="mlessons">
+      ${M.lessons.map((l, k) => `<li class="${isDone(l.id) ? 'done' : ''}"><a href="#/l/${l.id}">
+        <span class="ml-n">${isDone(l.id) ? '✓' : k + 1}</span>
+        <span class="ml-b"><b>${esc(l.title)}</b><span>${esc(l.summary || '')}</span></span>
+        <span class="ml-m">${l.mins} min${l.steps.some((s) => s.lab) ? '<em class="tag labtag">LAB</em>' : ''}</span>
+      </a></li>`).join('')}
     </ol>
-    ${m.quiz?.length ? `<a class="mod-quiz" href="#/quiz/${m.id}">Quiz · ${m.quiz.length} questions${quizBest[m.id] != null ? ` · best ${quizBest[m.id]}/${m.quiz.length}` : ''} →</a>` : ''}
-  </article>`;
+    <div class="mnav">
+      ${prev ? `<a href="#/m/${prev.id}">← ${esc(prev.code)} ${esc(prev.title)}</a>` : '<span></span>'}
+      ${nxt ? `<a href="#/m/${nxt.id}">${esc(nxt.code)} ${esc(nxt.title)} →</a>` : ''}
+    </div>
+  </section>`;
 }
 
 /* ---------- lesson ---------- */
@@ -196,7 +218,7 @@ function lessonView(id, stepIdx) {
   view.innerHTML = `
   <div class="lesson">
     <div class="lmain">
-      <div class="crumb"><a href="#/">${esc(M.code)} · ${esc(M.title)}</a> <span>/ Lesson ${li + 1} of ${M.lessons.length}</span></div>
+      <div class="crumb"><a href="#/">Index</a> / <a href="#/m/${M.id}">${esc(M.code)} · ${esc(M.title)}</a> <span>/ Lesson ${li + 1} of ${M.lessons.length}</span></div>
       <div class="lhead">
         <h1>${esc(L.title)}</h1>
         <div class="chips"><span class="chip">${L.mins} min</span><span class="chip lv lv-${M.level}">${esc(L.level || LEVELS.find((x) => x.id === M.level).name)}</span><span class="chip">${steps.length} steps</span></div>
