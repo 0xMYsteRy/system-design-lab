@@ -56,6 +56,11 @@ kbd { font-family: var(--mono); font-size: .78rem; border: 1.5px solid var(--lin
 .icon-btn:hover { border-color: var(--ink2); }
 #themeBtn svg { width: 1.2rem; height: 1.2rem; }
 .themepick { position: relative; }
+.langsw { display: inline-flex; border: 1.5px solid var(--line2); border-radius: 10px; overflow: hidden; background: var(--panel); box-shadow: 0 2px 0 var(--line2); flex: none; }
+.langsw button { border: 0; background: none; padding: .34rem .7rem; font: inherit; font-size: .85rem; font-weight: 700; letter-spacing: .04em; color: var(--muted); cursor: pointer; }
+.langsw button + button { border-left: 1.5px solid var(--line2); }
+.langsw button.on { background: var(--accent); color: #fff; }
+.langsw button:not(.on):hover { color: var(--ink); background: var(--accent2); }
 .thememenu { position: absolute; right: 0; top: calc(100% + 6px); background: var(--panel); border: 1.5px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(40,30,10,.15); padding: .35rem; min-width: 14rem; z-index: 30; display: none; }
 .thememenu.open { display: block; }
 .thememenu button { display: flex; align-items: center; gap: .6rem; width: 100%; padding: .45rem .6rem; border: 0; background: none; border-radius: 8px; cursor: pointer; font-size: .85rem; color: var(--ink); text-align: left; white-space: nowrap; }

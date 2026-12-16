@@ -315,7 +315,9 @@ export class Stage {
 
   drawNote(n) {
     const lines = String(n.text).split('\n');
-    const w = n.w || 230;
+    // widen to fit the longest line (translations can run longer than the source text)
+    const longest = Math.max(0, ...lines.map((l) => l.length));
+    const w = Math.max(n.w || 230, longest * 7.3 + 26, n.title ? n.title.length * 7.8 + 26 : 0);
     const lh = 19;
     const h = lines.length * lh + 16 + (n.title ? 26 : 0);
     const g = el('g', { class: 'note ' + (n.cls || ''), transform: `translate(${px(n.x)},${py(n.y)})` }, this.gNotes);

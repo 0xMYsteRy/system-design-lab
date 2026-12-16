@@ -18,26 +18,27 @@
       <span>System Design <b>Lab</b></span>
     </a>
     <nav class="nav">
-      <a href="#/" data-page="home">Learn</a>
-      <a href="#/quizzes" data-page="quizzes">Quizzes</a>
-      <a href="#/cheatsheet" data-page="cheatsheet">Cheatsheet</a>
+      <a href="#/" data-page="home" data-i18n="learn">Learn</a>
+      <a href="#/quizzes" data-page="quizzes" data-i18n="quizzes">Quizzes</a>
+      <a href="#/cheatsheet" data-page="cheatsheet" data-i18n="cheatsheet">Cheatsheet</a>
     </nav>
     <div class="top-right">
-      <button class="searchbtn" id="searchBtn" aria-label="Search lessons"><span>Search lessons…</span><kbd>⌘K</kbd></button>
-      <div class="hdrprog" title="Lessons completed"><div class="hbar"><i id="hdrBar"></i></div><span id="hdrProgress">0/0</span></div>
+      <button class="searchbtn" id="searchBtn" aria-label="Search lessons" data-i18n-aria="searchAria"><span data-i18n="searchBtn">Search lessons…</span><kbd>⌘K</kbd></button>
+      <div class="hdrprog" title="Lessons completed" data-i18n-title="progressTitle"><div class="hbar"><i id="hdrBar"></i></div><span id="hdrProgress">0/0</span></div>
       <div class="themepick">
-        <button class="icon-btn" id="themeBtn" aria-label="Choose colour theme" aria-haspopup="true" aria-expanded="false" title="Colour theme"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
+        <button class="icon-btn" id="themeBtn" aria-label="Choose colour theme" aria-haspopup="true" aria-expanded="false" title="Colour theme" data-i18n-title="themeTitle" data-i18n-aria="themeTitle"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
         <div class="thememenu" id="themeMenu" role="menu">
-          <button data-theme-opt="beige" role="menuitemradio"><i class="sw sw-beige"></i>Beige (study)</button>
-          <button data-theme-opt="white" role="menuitemradio"><i class="sw sw-white"></i>White</button>
-          <button data-theme-opt="dark" role="menuitemradio"><i class="sw sw-dark"></i>Dark</button>
+          <button data-theme-opt="beige" role="menuitemradio"><i class="sw sw-beige"></i><span data-i18n="themeBeige">Beige (study)</span></button>
+          <button data-theme-opt="white" role="menuitemradio"><i class="sw sw-white"></i><span data-i18n="themeWhite">White</span></button>
+          <button data-theme-opt="dark" role="menuitemradio"><i class="sw sw-dark"></i><span data-i18n="themeDark">Dark</span></button>
         </div>
       </div>
+      <div class="langsw" role="group" aria-label="Language" data-i18n-aria="langAria"><button data-lang="vi" lang="vi" aria-pressed="false">VI</button><button data-lang="en" lang="en" aria-pressed="true">EN</button></div>
     </div>
   </header>
   <main id="view"></main>
   <dialog id="search">
-    <input id="sInput" placeholder="Search lessons and concepts…" autocomplete="off">
+    <input id="sInput" placeholder="Search lessons and concepts…" data-i18n-ph="searchPh" autocomplete="off">
     <div id="sRes"></div>
   </dialog>
   <noscript><p style="padding:2rem">This course needs JavaScript to run its animated diagrams.</p></noscript>

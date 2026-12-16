@@ -206,7 +206,7 @@ Persisting before delivering means a crash never loses an acknowledged message.`
     {
       title: 'Storage, ordering, offline', tag: 'Deep dive', add: ['push'], state: { b: 'dim', g2: 'dim' },
       flows: [['a', 'g1', 'write'], ['g1', 'ms', 'write'], ['ms', 'db', 'write'], ['ms', 'reg', 'read'], ['ms', 'push', 'async', { edge: { label: 'Bob offline' } }]],
-      notes: [{ x: 60, y: 2, text: 'PK (conversation_id), sort by message_id (Snowflake)', w: 380 }],
+      notes: [{ x: 60, y: 2, text: 'PK (conversation_id),\nsort by message_id (Snowflake)', w: 280 }],
       m: { lat: 'delivered on reconnect' },
       text: `Store messages in a wide-column database (Cassandra, ScyllaDB) partitioned by **conversation_id** and sorted by a time-ordered **message_id**: a chat's history is one fast range read, and ordering comes from the IDs.
 
