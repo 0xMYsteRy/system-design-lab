@@ -1,4 +1,5 @@
-// Vietnamese text for m18. Keys match the English module; missing keys fall back to English.
+// Vietnamese text for m18. Keys match the English module; anything missing falls back to English.
+// Generated from i18n source files; edit the source, not this file.
 export default {
   title: "Xử lý dữ liệu",
   blurb: "Batch và stream, window và watermark, event sourcing, CQRS và change data capture.",

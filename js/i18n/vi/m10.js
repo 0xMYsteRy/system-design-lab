@@ -1,4 +1,5 @@
-// Vietnamese text for m10. Keys match the English module; missing keys fall back to English.
+// Vietnamese text for m10. Keys match the English module; anything missing falls back to English.
+// Generated from i18n source files; edit the source, not this file.
 export default {
   title: "Cơ sở dữ liệu (Database)",
   blurb: "Chọn database, index, storage engine, ACID, replication, sharding, CAP và ID.",
@@ -8,7 +9,7 @@ export default {
       summary: "Database quan hệ và các họ NoSQL, và cách kiểu truy cập quyết định nên chọn bên nào.",
       learn: ["Database quan hệ cho bạn những gì", "Key-value, document, wide-column, graph", "Kho search, time-series và vector", "Chọn theo kiểu truy cập"],
     },
-    "indexes": {
+    indexes: {
       title: "Index: tìm dòng thật nhanh",
       summary: "Vì sao cùng một dữ liệu mà truy vấn mất 5 giây hoặc 1 mili-giây, và index phải trả giá gì.",
       learn: ["Quét toàn bảng", "Index B-tree", "Composite index và thứ tự cột", "Chi phí ghi của index"],
@@ -23,12 +24,12 @@ export default {
       summary: "Atomicity, consistency, isolation, durability, và các bất thường mỗi mức isolation cho phép.",
       learn: ["Mỗi chữ trong ACID đảm bảo gì", "Chuyển tiền nguyên tử", "Các mức isolation và bất thường", "Hai người mua, một chỗ ngồi"],
     },
-    "replication": {
+    replication: {
       title: "Replication: leader, follower và độ trễ",
       summary: "Bản sao dữ liệu trên nhiều máy để đọc và để an toàn, và những bất ngờ do replication lag gây ra.",
       learn: ["Replication một leader", "Replication lag và read-your-writes", "Replica đồng bộ và bất đồng bộ", "Nhiều leader và không leader (quorum)"],
     },
-    "sharding": {
+    sharding: {
       title: "Sharding: chia nhỏ database",
       summary: "Khi một máy không chịu nổi lượng ghi, chia các dòng ra nhiều máy. Shard key quyết định tất cả.",
       learn: ["Vì sao shard (và vì sao chưa nên)", "Shard theo hash, range, vùng địa lý và directory", "Chọn shard key và tránh hotspot", "Truy vấn xuyên shard và reshard"],

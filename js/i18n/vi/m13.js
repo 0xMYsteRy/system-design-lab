@@ -1,14 +1,15 @@
-// Vietnamese text for m13. Keys match the English module; missing keys fall back to English.
+// Vietnamese text for m13. Keys match the English module; anything missing falls back to English.
+// Generated from i18n source files; edit the source, not this file.
 export default {
   title: "Bảo mật",
   blurb: "Xác thực, phân quyền và IDOR, mã hóa và secret, và các kiểu tấn công kinh điển.",
   lessons: {
-    "authentication": {
+    authentication: {
       title: "Xác thực: session, JWT và OAuth",
       summary: "Chứng minh người dùng là ai: lưu mật khẩu đúng cách, session hay token, và giao việc đăng nhập cho identity provider.",
       learn: ["Lưu mật khẩu an toàn", "Session cookie và JWT", "OAuth 2.0 và OpenID Connect", "MFA"],
     },
-    "authorization": {
+    authorization: {
       title: "Phân quyền: RBAC, ABAC và \"hóa đơn 1043\"",
       summary: "Kiểm tra người đã đăng nhập được làm gì, và lỗi kiểm soát truy cập phổ biến nhất trên web.",
       learn: ["Phân quyền theo vai trò", "Phân quyền theo thuộc tính", "IDOR: tham chiếu trực tiếp đối tượng không an toàn", "Đặc quyền tối thiểu"],

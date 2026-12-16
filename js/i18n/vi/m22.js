@@ -1,4 +1,5 @@
-// Vietnamese text for m22. Keys match the English module; missing keys fall back to English.
+// Vietnamese text for m22. Keys match the English module; anything missing falls back to English.
+// Generated from i18n source files; edit the source, not this file.
 export default {
   title: "Case study",
   blurb: "Sáu bản thiết kế đầy đủ từ yêu cầu đến mở rộng: từ URL shortener đến gọi xe.",

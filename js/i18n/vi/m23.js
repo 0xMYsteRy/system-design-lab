@@ -1,4 +1,5 @@
-// Vietnamese text for m23. Keys match the English module; missing keys fall back to English.
+// Vietnamese text for m23. Keys match the English module; anything missing falls back to English.
+// Generated from i18n source files; edit the source, not this file.
 export default {
   title: "Thêm case study",
   blurb: "Thêm sáu thiết kế kinh điển: rate limiter, thông báo, autocomplete, web crawler, key-value store và thanh toán.",

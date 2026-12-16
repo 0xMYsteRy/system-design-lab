@@ -1,4 +1,5 @@
-// Vietnamese text for m17. Keys match the English module; missing keys fall back to English.
+// Vietnamese text for m17. Keys match the English module; anything missing falls back to English.
+// Generated from i18n source files; edit the source, not this file.
 export default {
   title: "Đào sâu hệ thống phân tán",
   blurb: "Bầu leader bằng Raft, saga và outbox pattern, đồng hồ và CRDT.",

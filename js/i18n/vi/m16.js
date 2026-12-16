@@ -1,4 +1,5 @@
-// Vietnamese text for m16. Keys match the English module; missing keys fall back to English.
+// Vietnamese text for m16. Keys match the English module; anything missing falls back to English.
+// Generated from i18n source files; edit the source, not this file.
 export default {
   title: "Khả năng quan sát (Observability)",
   blurb: "Log, metric và trace, SLO và cảnh báo theo burn rate, và học từ sự cố.",

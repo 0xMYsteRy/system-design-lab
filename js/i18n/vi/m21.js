@@ -1,4 +1,5 @@
-// Vietnamese text for m21. Keys match the English module; missing keys fall back to English.
+// Vietnamese text for m21. Keys match the English module; anything missing falls back to English.
+// Generated from i18n source files; edit the source, not this file.
 export default {
   title: "Chủ đề chuyên sâu",
   blurb: "Cell và shuffle sharding, tail latency ở quy mô lớn, và phục vụ LLM.",

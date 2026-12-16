@@ -1,4 +1,5 @@
-// Vietnamese text for m20. Keys match the English module; missing keys fall back to English.
+// Vietnamese text for m20. Keys match the English module; anything missing falls back to English.
+// Generated from i18n source files; edit the source, not this file.
 export default {
   title: "Đa region và khôi phục thảm họa",
   blurb: "Region active-passive và active-active, quy định lưu trữ dữ liệu, RPO/RTO và các chiến lược DR.",

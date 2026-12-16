@@ -1,4 +1,5 @@
-// Vietnamese text for m19. Keys match the English module; missing keys fall back to English.
+// Vietnamese text for m19. Keys match the English module; anything missing falls back to English.
+// Generated from i18n source files; edit the source, not this file.
 export default {
   title: "Phát hành an toàn",
   blurb: "Kim tự tháp test và chaos, CI/CD, và các chiến lược deploy đua với một bug ẩn.",

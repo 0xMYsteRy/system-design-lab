@@ -1,4 +1,5 @@
-// Vietnamese text for m12. Keys match the English module; missing keys fall back to English.
+// Vietnamese text for m12. Keys match the English module; anything missing falls back to English.
+// Generated from i18n source files; edit the source, not this file.
 export default {
   title: "Giao tiếp giữa các thành phần",
   blurb: "Kiểu API, message queue, pub/sub và đảm bảo giao nhận, và các giao thức real-time.",

@@ -1,4 +1,5 @@
-// Vietnamese text for m11. Keys match the English module; missing keys fall back to English.
+// Vietnamese text for m11. Keys match the English module; anything missing falls back to English.
+// Generated from i18n source files; edit the source, not this file.
 export default {
   title: "Server và các pattern kiến trúc",
   blurb: "Web server và app server, từ monolith đến microservice, gateway, discovery và các phong cách hiện đại.",

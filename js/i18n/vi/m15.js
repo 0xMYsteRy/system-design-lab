@@ -1,4 +1,5 @@
-// Vietnamese text for m15. Keys match the English module; missing keys fall back to English.
+// Vietnamese text for m15. Keys match the English module; anything missing falls back to English.
+// Generated from i18n source files; edit the source, not this file.
 export default {
   title: "Độ tin cậy (Reliability)",
   blurb: "Săn single point of failure, rate limit bằng token bucket, và chặn bão retry.",
