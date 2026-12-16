@@ -20,6 +20,7 @@ import m19 from './modules/m19-shipping.js';
 import m20 from './modules/m20-multi-region.js';
 import m21 from './modules/m21-expert.js';
 import m22 from './modules/m22-case-studies.js';
+import m23 from './modules/m23-more-case-studies.js';
 
 export const LEVELS = [
   { id: 1, name: 'Beginner', title: 'Foundations', blurb: 'How requests travel, how to estimate, and the first tools for growing past one server.' },
@@ -29,7 +30,7 @@ export const LEVELS = [
   { id: 5, name: 'Case studies', title: 'Whole systems', blurb: 'Put it all together: full designs from requirements to scaling, easy to hard.' },
 ];
 
-export const MODULES = [m01, m02, m03, m04, m05, m06, m07, m08, m09, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22]
+export const MODULES = [m01, m02, m03, m04, m05, m06, m07, m08, m09, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23]
   .map((m, i) => ({ ...m, code: 'M' + String(i + 1).padStart(2, '0') }));
 
 export const ALL_LESSONS = MODULES.flatMap((m) => m.lessons);

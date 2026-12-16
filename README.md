@@ -6,9 +6,9 @@
 
 ## What's inside
 
-- **22 modules · 78 lessons**, from your first server to staff-level topics
-- **64 hands-on labs**: sliders, toggles and buttons that change the diagram live (load balancer algorithm races, hash ring with virtual nodes, RAID failures, retry storms, Raft elections, saga rollbacks, adaptive bitrate…)
-- **103 quiz questions** with explanations, and a "Làm lại từ đầu" restart button
+- **23 modules · 84 lessons**, from your first server to staff-level topics
+- **70 hands-on labs**: sliders, toggles and buttons that change the diagram live (load balancer algorithm races, hash ring with virtual nodes, RAID failures, retry storms, Raft elections, saga rollbacks, adaptive bitrate…)
+- **110 quiz questions** with explanations, and a "Làm lại từ đầu" restart button
 - **Cheatsheet**: latency numbers, sizes, availability nines, "which one do I pick?", failure modes, interview timing
 - Progress saved in your browser, ⌘K search, 3 colour themes (warm beige study palette by default, white, dark), keyboard shortcuts (← → step, R replay, Space pause)
 
@@ -20,7 +20,7 @@
 | 🟡 Intermediate | Caching · Consistent hashing · Storage & RAID · Databases (SQL/NoSQL, indexes, storage engines, ACID, replication, sharding, CAP, IDs) · Architecture patterns · Communication (REST/gRPC/GraphQL, queues, pub/sub, real-time) · Security · Design principles & LLD |
 | 🟠 Advanced | Reliability · Observability · Distributed systems (Raft, sagas, clocks, CRDTs) · Data processing · Shipping safely · Multi-region & DR |
 | 🔴 Expert | Cells & shuffle sharding · Tail latency · Serving LLMs |
-| 🟣 Case studies | URL shortener · News feed · Chat · Video streaming · Ticket booking · Ride-hailing |
+| 🟣 Case studies | URL shortener · News feed · Chat · Video streaming · Ticket booking · Ride-hailing · Rate limiter · Notifications · Search autocomplete · Web crawler · Key-value store · Payments |
 
 ## Run locally
 
