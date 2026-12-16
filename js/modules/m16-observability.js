@@ -38,7 +38,7 @@ Start with **RED** for every service (Rate, Errors, Duration) and **USE** for re
 Logs are the most detailed signal and the most expensive to store at scale, so sample noisy debug logs.`,
     },
     {
-      title: 'Distributed traces', tag: 'Signal 3', add: ['t'], notes: [{ x: 2, y: 66, title: 'Trace 7f3a (waterfall)', text: 'gateway   ████████████████████ 1,920 ms\n orders    ███████████████████  1,880 ms\n  fraud     █████████████████    1,710 ms  ← here\n  payments              ██        150 ms', w: 470 }],
+      title: 'Distributed traces', tag: 'Signal 3', add: ['t'], hide: ['l'], notes: [{ x: 2, y: 66, title: 'Trace 7f3a (waterfall)', text: 'gateway   ████████████████████ 1,920 ms\n orders    ███████████████████  1,880 ms\n  fraud     █████████████████    1,710 ms  ← here\n  payments              ██        150 ms', w: 470 }],
       flows: [['gw', 'o', 'req'], ['o', 'f', 'req', { rate: 0.5 }], ['o', 'p', 'req'], ['gw', 't', 'ctrl', { rate: 0.3 }], ['o', 't', 'ctrl', { rate: 0.3 }], ['f', 't', 'ctrl', { rate: 0.3 }]],
       state: { f: 'hot' },
       m: { sig: 'Traces', q: 'Where did the time go across services?' },
@@ -47,7 +47,7 @@ Logs are the most detailed signal and the most expensive to store at scale, so s
 The waterfall instantly shows which service ate the time, something no single service's logs can tell you.`,
     },
     {
-      title: 'Lab: which signal?', tag: 'Lab', state: {}, notes: [],
+      title: 'Lab: which signal?', tag: 'Lab', state: {}, notes: [], add: ['l'],
       lab: {
         title: 'Investigate',
         controls: [{ id: 's', type: 'select', label: 'Symptom', options: Object.entries(SYMPT).map(([k, v]) => [k, v[0]]), value: 'slow' }],

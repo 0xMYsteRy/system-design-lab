@@ -63,7 +63,7 @@ With a 90%+ cache hit rate, the database barely notices the read traffic.`,
     {
       title: 'Redirects & analytics', tag: 'Deep dive', add: ['q'],
       flows: [['u', 'lb', 'req', { rate: 2.4 }], ['lb', 'app', 'req', { rate: 2.4 }], ['app', 'c', 'hit', { rate: 2.1 }], ['app', 'db', 'miss', { rate: 0.3 }], ['app', 'q', 'async', { rate: 2.4 }]],
-      notes: [{ x: 2, y: 82, text: '301 permanent: browsers cache it, fewer hits, no analytics · 302 temporary: every click reaches us', w: 640 }],
+      notes: [{ x: 2, y: 76, text: '301 permanent: browsers cache it,\n    fewer hits, no analytics\n302 temporary: every click reaches us', w: 330 }],
       text: `**301 (permanent)** lets browsers cache the redirect: less load, but you stop seeing clicks. **302 (temporary)** sends every click through you, so you can count them. Pick by whether analytics matter.
 
 Record clicks **asynchronously**: push an event to a queue and let analytics consumers aggregate, so redirects stay fast.`,

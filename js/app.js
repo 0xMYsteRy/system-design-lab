@@ -29,12 +29,12 @@ function markDone(id) { if (!progress[id]) { progress[id] = Date.now(); store.se
 
 /* ---------- theme ---------- */
 const root = document.documentElement;
-const THEMES = ['light', 'white', 'beige', 'dark'];
+const THEMES = ['beige', 'white', 'dark'];
 function setTheme(t) {
-  root.dataset.theme = THEMES.includes(t) ? t : 'light';
+  root.dataset.theme = THEMES.includes(t) ? t : 'beige';
   document.querySelectorAll('[data-theme-opt]').forEach((b) => { const on = b.dataset.themeOpt === root.dataset.theme; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
 }
-setTheme(store.get('theme', matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+setTheme(store.get('theme', 'beige'));
 const themeMenu = $('#themeMenu');
 $('#themeBtn').addEventListener('click', (e) => {
   e.stopPropagation();
@@ -102,7 +102,7 @@ function homeView() {
   <section class="how">
     <div><span class="num">1</span><h3>Step through</h3><p>Each lesson is a short sequence of steps on one diagram. Use ← → or the buttons.</p></div>
     <div><span class="num">2</span><h3>Watch it move</h3><p>Dots are requests, responses, writes and failures moving through the system in real time.</p></div>
-    <div><span class="num">3</span><h3>Play in the lab</h3><p>Steps marked <span class="tag lab">LAB</span> have controls. Change the numbers and the diagram reacts.</p></div>
+    <div><span class="num">3</span><h3>Play in the lab</h3><p>Steps marked <span class="tag labtag">LAB</span> have controls. Change the numbers and the diagram reacts.</p></div>
   </section>
   ${LEVELS.map((lv) => `
     <section class="level lv-${lv.id}" id="level-${lv.id}">
@@ -202,15 +202,19 @@ function lessonView(id, stepIdx) {
         <div class="chips"><span class="chip">${L.mins} min</span><span class="chip lv lv-${M.level}">${esc(L.level || LEVELS.find((x) => x.id === M.level).name)}</span><span class="chip">${steps.length} steps</span></div>
       </div>
       <p class="lsum">${esc(L.summary)}</p>
-      <div class="metrics" id="metrics"></div>
-      <div class="stagewrap">
-        <svg class="stage" id="stage" role="img" aria-label="Animated diagram for ${esc(L.title)}"></svg>
-        <div class="stagectl">
-          <button class="icon-btn" id="replay" title="Replay step (R)">↻</button>
-          <button class="icon-btn" id="pause" title="Pause traffic (Space)">❚❚</button>
-          <select id="speed" title="Animation speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+      <div class="stagecard">
+        <div class="metrics" id="metrics"></div>
+        <div class="stagewrap">
+          <svg class="stage" id="stage" role="img" aria-label="Animated diagram for ${esc(L.title)}"></svg>
         </div>
-        <div class="legend" id="legend"></div>
+        <div class="stagefoot">
+          <div class="legend" id="legend"></div>
+          <div class="stagectl">
+            <button class="icon-btn" id="replay" title="Replay this step (R)">↻</button>
+            <button class="icon-btn" id="pause" title="Pause traffic (Space)">❚❚</button>
+            <select id="speed" title="Animation speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+          </div>
+        </div>
       </div>
       <div class="timeline">
         <div class="tl-head"><span>In this lesson</span><span id="tlCount"></span></div>
@@ -219,7 +223,7 @@ function lessonView(id, stepIdx) {
     </div>
     <aside class="lside">
       <div class="panel" id="panel"></div>
-      <div class="learn">
+      <div class="learn${isDone(L.id) ? ' done' : ''}" id="learnBox">
         <div class="learn-h">You’ll learn</div>
         <ul>${(L.learn || []).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
       </div>
@@ -274,7 +278,7 @@ function lessonView(id, stepIdx) {
     const { lab, out } = stateFor(i);
     const last = i === steps.length - 1;
     panel.innerHTML = `
-      <div class="p-top"><span>Step ${i + 1} / ${steps.length}</span>${s.tag && !(lab && /^lab$/i.test(s.tag)) ? `<span class="tag">${esc(s.tag)}</span>` : ''}${lab ? '<span class="tag lab">LAB</span>' : ''}</div>
+      <div class="p-top"><span>Step ${i + 1} / ${steps.length}</span>${s.tag && !(lab && /^lab$/i.test(s.tag)) ? `<span class="tag">${esc(s.tag)}</span>` : ''}${lab ? '<span class="tag labtag">LAB</span>' : ''}</div>
       <h2>${esc(s.title)}</h2>
       <div class="ptext">${md(s.text)}</div>
       ${s.key ? `<div class="keyidea"><div class="kh">Key idea</div>${md(s.key)}</div>` : ''}
@@ -286,7 +290,7 @@ function lessonView(id, stepIdx) {
           : `<button class="btn primary" id="fwd">Next: ${esc(L.steps[i + 1].title)} →</button>`}
       </div>
       ${last && M.quiz?.length && li === M.lessons.length - 1 ? `<a class="quizcta" href="#/quiz/${M.id}">You finished ${esc(M.title)}. Take the quiz (${M.quiz.length} questions) →</a>` : ''}
-      <div class="kbd">← → step · R replay · Space pause</div>`;
+      <div class="kbd"><kbd>←</kbd> <kbd>→</kbd> step · <kbd>R</kbd> replay · <kbd>Space</kbd> pause</div>`;
     $('#back')?.addEventListener('click', () => go(i - 1));
     $('#fwd')?.addEventListener('click', () => go(i + 1));
     if (lab) bindLab(lab);
@@ -330,7 +334,7 @@ function lessonView(id, stepIdx) {
     renderPanel();
     renderDots();
     draw({ reset: true });
-    if (i === steps.length - 1) markDone(L.id);
+    if (i === steps.length - 1) { markDone(L.id); $('#learnBox')?.classList.add('done'); }
   }
 
   $('#replay').addEventListener('click', () => stage.replay());

@@ -63,7 +63,7 @@ This is the **strategy pattern**. At system scale it becomes a **plugin architec
     {
       title: 'L, I, D', tag: 'L · I · D', lab: null, show: ['pi', 'card', 'momo', 'bank', 'checkout'], state: {},
       flows: [['checkout', 'pi', 'req'], ['pi', 'card', 'req', { rate: 0.4 }], ['pi', 'momo', 'req', { rate: 0.4 }], ['pi', 'bank', 'req', { rate: 0.4 }]],
-      notes: [{ x: 2, y: 2, title: 'The rest of SOLID', text: 'L  any PaymentMethod must behave like one\n   (no "throws NotSupported" surprises)\nI  small interfaces: Refundable separate\n   from PaymentMethod\nD  Checkout depends on the interface;\n   concrete classes are injected', w: 380 }],
+      notes: [{ x: 2, y: 2, title: 'The rest of SOLID', text: 'L  any PaymentMethod must behave\n   like one (no surprises)\nI  small interfaces: Refundable separate\n   from PaymentMethod\nD  Checkout depends on the interface;\n   concrete classes are injected', w: 330 }],
       m: { p: 'Liskov · Interface segregation · Dependency inversion', touch: '—' },
       text: `**Liskov substitution**: any implementation can replace another without breaking callers. **Interface segregation**: prefer several small interfaces to one fat one. **Dependency inversion**: high-level code depends on abstractions, and concrete pieces are injected, which also makes testing easy.
 

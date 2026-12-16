@@ -1,6 +1,6 @@
 # System Design Lab
 
-**Learn system design by watching systems run.** An interactive course where every idea is a living diagram: step through it, watch requests flow, break things on purpose, and drag sliders to see what changes.
+**Learn system design by watching systems run.** An interactive course where every idea is a living isometric diagram: step through it, watch requests flow, break things on purpose, and drag sliders to see what changes.
 
 **Live site:** https://0xmystery.github.io/system-design-lab/
 
@@ -10,7 +10,7 @@
 - **64 hands-on labs**: sliders, toggles and buttons that change the diagram live (load balancer algorithm races, hash ring with virtual nodes, RAID failures, retry storms, Raft elections, saga rollbacks, adaptive bitrate…)
 - **103 quiz questions** with explanations, and a "Làm lại từ đầu" restart button
 - **Cheatsheet**: latency numbers, sizes, availability nines, "which one do I pick?", failure modes, interview timing
-- Progress saved in your browser, ⌘K search, 4 colour themes (light, white, beige, dark), keyboard shortcuts (← → step, R replay, Space pause)
+- Progress saved in your browser, ⌘K search, 3 colour themes (warm beige study palette by default, white, dark), keyboard shortcuts (← → step, R replay, Space pause)
 
 ## Curriculum
 

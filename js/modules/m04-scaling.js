@@ -235,8 +235,8 @@ Cache misses still hit the database, so a cold or failed cache can cause a stamp
 Each step adds complexity, so take them only when the numbers demand it.`,
     },
     {
-      title: 'Scaling checklist', tag: 'Checklist', state: {},
-      notes: [{ x: 2, y: 2, title: 'Before you scale', text: '☐ app servers stateless?\n☐ static files on a CDN?\n☐ cache in front of hot reads?\n☐ slow work moved to queues?\n☐ DB: indexes, then replicas, then shards\n☐ auto-scaling + min 2 per zone\n☐ cost per request tracked', w: 330, cls: 'ok' }],
+      title: 'Scaling checklist', tag: 'Checklist', state: {}, show: [], flows: [],
+      notes: [{ x: 33, y: 14, title: 'Before you scale', text: '☐ app servers stateless?\n☐ static files on a CDN?\n☐ cache in front of hot reads?\n☐ slow work moved to queues?\n☐ DB: indexes, then replicas, then shards\n☐ auto-scaling + min 2 per zone\n☐ cost per request tracked', w: 330, cls: 'ok' }],
       m: { layer: 'All', how: 'Remove the bottleneck you have' },
       text: `Scale only the layer that is actually the bottleneck. Measure first: adding app servers does nothing if the database is saturated.
 
