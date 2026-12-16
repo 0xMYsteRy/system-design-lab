@@ -17,6 +17,19 @@
   --req: #60a5fa; --res: #34d399; --write: #a78bfa; --read: #2dd4bf; --async: #fbbf24; --fail: #f87171; --hit: #4ade80; --miss: #fb923c; --data: #94a3b8; --ctrl: #f472b6;
   --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 30px rgba(0,0,0,.25);
 }
+[data-theme="white"] {
+  --bg: #ffffff; --bg2: #ffffff; --ink: #111827; --ink2: #4b5563; --muted: #6b7280; --line: #e5e7eb;
+  --accent: #1d4ed8; --accent2: #eef2ff; --stage: #ffffff; --grid: #e5e7eb;
+  --card: #ffffff; --cardline: #cbd5e1; --edge: #a3adbd;
+  --shadow: 0 1px 2px rgba(17,24,39,.05), 0 4px 16px rgba(17,24,39,.05);
+}
+[data-theme="beige"] {
+  --bg: #f4ede0; --bg2: #fbf7ef; --ink: #2b2418; --ink2: #5a4e3b; --muted: #85775f; --line: #e3d7c1;
+  --accent: #9a4f0f; --accent2: #f1e2c6; --stage: #fbf6ec; --grid: #e0d3ba;
+  --card: #fffdf8; --cardline: #d4c2a2; --edge: #b3a283;
+  --req: #2f63c4; --res: #2f855a; --write: #7a4fc2; --read: #2b8a83; --async: #c27a12; --data: #7d6e57;
+  --shadow: 0 1px 2px rgba(60,40,10,.06), 0 6px 22px rgba(60,40,10,.07);
+}
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.6 Inter, system-ui, sans-serif; }
 a { color: var(--accent); text-decoration: none; }
@@ -286,3 +299,15 @@ dialog::backdrop { background: rgba(10,15,30,.45); }
 .node.k-chip.st-ok .card { fill: color-mix(in srgb, var(--ok) 22%, var(--card)); stroke: var(--ok); }
 .node.k-chip.st-bad .card { fill: color-mix(in srgb, var(--bad) 20%, var(--card)); stroke: var(--bad); }
 .node.k-chip.st-hot .card { fill: color-mix(in srgb, var(--warn) 22%, var(--card)); stroke: var(--warn); }
+
+/* theme picker */
+.themepick { position: relative; }
+.thememenu { position: absolute; right: 0; top: calc(100% + 6px); background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); padding: .35rem; min-width: 210px; z-index: 30; display: none; }
+.thememenu.open { display: block; }
+.thememenu button { display: flex; align-items: center; gap: .6rem; width: 100%; padding: .45rem .6rem; border: 0; background: none; border-radius: 8px; cursor: pointer; font-size: .9rem; color: var(--ink); text-align: left; white-space: nowrap; }
+.thememenu button:hover { background: var(--accent2); }
+.thememenu button.on { font-weight: 600; color: var(--accent); }
+.thememenu button.on::after { content: '✓'; margin-left: auto; }
+.sw { width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(0,0,0,.18); flex: none; }
+.sw-light { background: #f4f6fb; } .sw-white { background: #ffffff; } .sw-beige { background: #f4ede0; } .sw-dark { background: #0b1120; }
+#themeBtn svg { width: 18px; height: 18px; }

@@ -10,7 +10,7 @@
 - **64 hands-on labs**: sliders, toggles and buttons that change the diagram live (load balancer algorithm races, hash ring with virtual nodes, RAID failures, retry storms, Raft elections, saga rollbacks, adaptive bitrate…)
 - **103 quiz questions** with explanations, and a "Làm lại từ đầu" restart button
 - **Cheatsheet**: latency numbers, sizes, availability nines, "which one do I pick?", failure modes, interview timing
-- Progress saved in your browser, ⌘K search, dark mode, keyboard shortcuts (← → step, R replay, Space pause)
+- Progress saved in your browser, ⌘K search, 4 colour themes (light, white, beige, dark), keyboard shortcuts (← → step, R replay, Space pause)
 
 ## Curriculum
 

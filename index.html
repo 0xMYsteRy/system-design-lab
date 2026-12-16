@@ -25,7 +25,15 @@
     <div class="top-right">
       <button class="searchbtn" id="searchBtn" aria-label="Search lessons"><span>Search lessons…</span><kbd>⌘K</kbd></button>
       <div class="hdrprog" title="Lessons completed"><div class="hbar"><i id="hdrBar"></i></div><span id="hdrProgress">0/0</span></div>
-      <button class="icon-btn" id="themeBtn" aria-label="Toggle dark mode">◐</button>
+      <div class="themepick">
+        <button class="icon-btn" id="themeBtn" aria-label="Choose colour theme" aria-haspopup="true" aria-expanded="false" title="Colour theme"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
+        <div class="thememenu" id="themeMenu" role="menu">
+          <button data-theme-opt="light" role="menuitemradio"><i class="sw sw-light"></i>Light (blue-grey)</button>
+          <button data-theme-opt="white" role="menuitemradio"><i class="sw sw-white"></i>White</button>
+          <button data-theme-opt="beige" role="menuitemradio"><i class="sw sw-beige"></i>Beige (warm paper)</button>
+          <button data-theme-opt="dark" role="menuitemradio"><i class="sw sw-dark"></i>Dark</button>
+        </div>
+      </div>
     </div>
   </header>
   <main id="view"></main>

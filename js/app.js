@@ -29,11 +29,27 @@ function markDone(id) { if (!progress[id]) { progress[id] = Date.now(); store.se
 
 /* ---------- theme ---------- */
 const root = document.documentElement;
-root.dataset.theme = store.get('theme', matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-$('#themeBtn').addEventListener('click', () => {
-  root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
-  store.set('theme', root.dataset.theme);
+const THEMES = ['light', 'white', 'beige', 'dark'];
+function setTheme(t) {
+  root.dataset.theme = THEMES.includes(t) ? t : 'light';
+  document.querySelectorAll('[data-theme-opt]').forEach((b) => { const on = b.dataset.themeOpt === root.dataset.theme; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
+}
+setTheme(store.get('theme', matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+const themeMenu = $('#themeMenu');
+$('#themeBtn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  const open = themeMenu.classList.toggle('open');
+  $('#themeBtn').setAttribute('aria-expanded', open);
 });
+themeMenu.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-theme-opt]');
+  if (!b) return;
+  setTheme(b.dataset.themeOpt);
+  store.set('theme', root.dataset.theme);
+  themeMenu.classList.remove('open');
+});
+addEventListener('click', (e) => { if (!e.target.closest('.themepick')) themeMenu.classList.remove('open'); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape') themeMenu.classList.remove('open'); });
 function updateHeaderProgress() {
   const n = ALL_LESSONS.filter((l) => isDone(l.id)).length;
   $('#hdrProgress').textContent = `${n}/${ALL_LESSONS.length}`;
