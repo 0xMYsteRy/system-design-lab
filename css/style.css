@@ -41,7 +41,8 @@ button { font: inherit; color: inherit; }
 .brand { display: flex; align-items: center; gap: .55rem; color: var(--ink); font-size: 1.02rem; font-weight: 700; }
 .brand b { background: var(--accent-soft); color: var(--accent-ink); padding: 0 .3rem; border-radius: 4px; }
 [data-theme="dark"] .brand b { color: var(--accent); }
-.brand-bg { fill: var(--accent); }
+.brand-logo { width: 2rem; height: 2rem; flex: none; }
+[data-theme="dark"] .brand-logo g { stroke: #0c0b08; }
 .nav { display: flex; gap: .2rem; }
 .nav a { color: var(--ink2); padding: .3rem .7rem; border-radius: 8px; font-weight: 600; font-size: .9rem; border: 1.5px solid transparent; }
 .nav a.on, .nav a:hover { background: var(--panel); border-color: var(--line); color: var(--ink); }
